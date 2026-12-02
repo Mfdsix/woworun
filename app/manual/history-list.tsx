@@ -3,6 +3,7 @@
 import type { WalkSession } from "@/lib/strava/types";
 import { formatKm, formatPace } from "@/lib/format";
 import { formatDuration } from "@/lib/format";
+import type { Medal } from "./medals";
 
 export type HistorySort = "recent" | "distance" | "duration" | "pace";
 
@@ -15,6 +16,7 @@ export function HistoryList({
   onToggleDate,
   onShowAll,
   onRowSelect,
+  medals,
 }: {
   walks: WalkSession[];
   selectedDate: string | null;
@@ -24,6 +26,7 @@ export function HistoryList({
   onToggleDate: (date: string) => void;
   onShowAll: () => void;
   onRowSelect?: (date: string) => void;
+  medals?: Map<string, Medal[]>;
 }) {
   return (
     <>
@@ -88,6 +91,16 @@ export function HistoryList({
               <div className="hist-main">
                 <span className={`hist-dot${index === 0 && !selectedDate ? " is-latest" : ""}`} />
                 <span className="hist-name">{walk.name}</span>
+                {(medals?.get(walk.id) ?? []).map((medal) => (
+                  <span
+                    className="hist-medal"
+                    key={medal.id}
+                    title={medal.title}
+                  >
+                    <span aria-hidden="true">{medal.icon}</span>
+                    <span className="hist-medal-label">{medal.label}</span>
+                  </span>
+                ))}
                 <span className="hist-date">{formatShortDate(walk.startLocal)}</span>
               </div>
               <div className="hist-stats">

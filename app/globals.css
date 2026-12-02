@@ -2140,6 +2140,26 @@ input.pin-slot.is-filled {
   font-variant-numeric: tabular-nums;
 }
 
+.wl-medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wl-medal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(252, 76, 2, 0.3);
+  background: rgba(252, 76, 2, 0.12);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--wl-accent);
+  white-space: nowrap;
+}
+
 .wl-detail-hint {
   font-size: 11px;
   line-height: 1.5;
@@ -2940,6 +2960,21 @@ input.pin-slot.is-filled {
   flex-shrink: 0;
 }
 
+.hist-medal {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(252, 76, 2, 0.28);
+  background: rgba(252, 76, 2, 0.1);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--wl-accent);
+  white-space: nowrap;
+}
+
 .hist-stats {
   display: flex;
   align-items: center;
@@ -2975,6 +3010,14 @@ input.pin-slot.is-filled {
   .hist-duration,
   .hist-sep {
     display: none;
+  }
+
+  .hist-medal-label {
+    display: none;
+  }
+
+  .hist-medal {
+    padding: 1px 4px;
   }
 }
 
