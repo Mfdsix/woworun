@@ -24,6 +24,7 @@ import { RoutePreview, RouteExplorer, type RoutePoint } from "./route-map";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { HistoryList, type HistorySort } from "./history-list";
 import { BottomNav } from "./bottom-nav";
+import { medalMap } from "./medals";
 import {
   addMonths,
   filterWalksByRange,
@@ -743,6 +744,8 @@ export function ManualClient({
   }, [data, selected, viewedMonth]);
 
   // Swipe navigation between activities (mobile home).
+  const medals = useMemo(() => medalMap(walks), [walks]);
+  const selectedMedals = selected ? (medals.get(selected.id) ?? []) : [];
   const navWalks = useMemo(
     () => [...walks].sort((a, b) => (a.startLocal < b.startLocal ? 1 : -1)),
     [walks],
@@ -913,6 +916,16 @@ export function ManualClient({
                   <p className="wl-detail-meta">
                     {formatShortDate(selected.startLocal)} · {selected.startLocal.slice(11, 16)}
                   </p>
+
+                  {selectedMedals.length > 0 && (
+                    <div className="wl-medals">
+                      {selectedMedals.map((medal) => (
+                        <span className="wl-medal" key={medal.id} title={medal.title}>
+                          {medal.icon} {medal.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="wl-hero-line">
                     <span className="wl-hero-number">{formatKm(selected.distanceM)}</span>
@@ -1136,6 +1149,7 @@ export function ManualClient({
                 }}
                 onToggleDate={toggleDate}
                 onShowAll={() => setSelectedDate(null)}
+                medals={medals}
               />
             </section>
           </div>
@@ -1223,6 +1237,7 @@ export function ManualClient({
                     setCalendarOpen(false);
                     setOverlayHistory(false);
                   }}
+                  medals={medals}
                 />
               </section>
             ) : (
