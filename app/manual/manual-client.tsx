@@ -13,10 +13,11 @@ import { parseStored, STORAGE_KEY } from "@/lib/import/activity-store";
 import {
   formatDuration,
   formatKm,
+  formatMonthLabel,
   formatPace,
   formatShortDate,
 } from "@/lib/format";
-import { addDays, jakartaToday } from "@/lib/strava/dates";
+import { addDays, jakartaToday, monthKey } from "@/lib/strava/dates";
 import type { DashboardData, WalkSession } from "@/lib/strava/types";
 import { CalendarCard } from "./calendar-card";
 import { RoutePreview, RouteExplorer, type RoutePoint } from "./route-map";
@@ -291,6 +292,7 @@ export function ManualClient({
   const [shareOpen, setShareOpen] = useState(false);
   const [calView, setCalView] = useState<CalendarView>("month");
   const [anchorDate, setAnchorDate] = useState(() => jakartaToday());
+  const [heroAnchor, setHeroAnchor] = useState(() => jakartaToday());
   const [sortBy, setSortBy] = useState<"recent" | "distance" | "duration" | "pace">("recent");
   const [quick, setQuick] = useState({
     title: "",
@@ -505,6 +507,10 @@ export function ManualClient({
     setAnchorDate(addMonths(anchorDate, delta));
   }
 
+  function handleHeroMonthNav(delta: number) {
+    setHeroAnchor((current) => addMonths(current, delta));
+  }
+
   async function postJson(url: string, body: unknown) {
     const response = await fetch(url, {
       method: "POST",
@@ -674,8 +680,39 @@ export function ManualClient({
   }, [walks, selectedDate, sortBy]);
   const avgWalk = month && month.walkCount > 0 ? month.distanceM / month.walkCount : 0;
   const longest = data?.records.longestMonthM ?? 0;
-  const avgBarWidth = longest > 0 ? Math.min(100, Math.max(12, (avgWalk / longest) * 100)) : 0;
   const streak = data?.records.fiveKStreak ?? 0;
+
+  // Month overview in the hero is browsable: stats come from the client-side
+  // walks list, bounded by the first month with walks and the current month.
+  const currentMonthKey = monthKey(jakartaToday());
+  const heroMonthKey = monthKey(heroAnchor);
+  const firstMonthKey = useMemo(() => {
+    let earliest: string | null = null;
+    for (const walk of walks) {
+      const key = monthKey(walk.startLocal);
+      if (earliest === null || key < earliest) earliest = key;
+    }
+    return earliest ?? currentMonthKey;
+  }, [walks, currentMonthKey]);
+  const hasPrevHeroMonth = heroMonthKey > firstMonthKey;
+  const hasNextHeroMonth = heroMonthKey < currentMonthKey;
+  const viewedMonth = useMemo(() => {
+    const inMonth = walks.filter((walk) => monthKey(walk.startLocal) === heroMonthKey);
+    const distanceM = inMonth.reduce((sum, walk) => sum + walk.distanceM, 0);
+    const movingTimeS = inMonth.reduce((sum, walk) => sum + walk.movingTimeS, 0);
+    const label =
+      formatMonthLabel(heroAnchor) +
+      (heroMonthKey.slice(0, 4) === currentMonthKey.slice(0, 4) ? "" : ` ${heroMonthKey.slice(0, 4)}`);
+    return {
+      label,
+      distanceM,
+      movingTimeS,
+      walkCount: inMonth.length,
+      avgPaceSecPerKm: distanceM > 0 ? movingTimeS / (distanceM / 1000) : 0,
+    };
+  }, [walks, heroAnchor, heroMonthKey, currentMonthKey]);
+  const viewedAvgWalk = viewedMonth.walkCount > 0 ? viewedMonth.distanceM / viewedMonth.walkCount : 0;
+  const viewedAvgBarWidth = longest > 0 ? Math.min(100, Math.max(12, (viewedAvgWalk / longest) * 100)) : 0;
   const selected = useMemo(() => {
     if (!selectedDate) return null;
     const dayWalks = walks.filter((walk) => walk.startLocal.slice(0, 10) === selectedDate);
@@ -685,6 +722,25 @@ export function ManualClient({
   const selectedPoints = selected ? (pointsByWalk[selected.id] ?? 0) : 0;
   const selectedDelta = selected ? selected.distanceM - avgWalk : 0;
   const selectedRoute = selected ? (routes[selected.id] ?? null) : null;
+
+  // Sharing the month overview must reflect the browsed month, not just the
+  // current one; activity shares are untouched.
+  const shareData = useMemo(() => {
+    if (!data) return null;
+    if (selected) return data;
+    return {
+      ...data,
+      month: {
+        ...data.month,
+        label: viewedMonth.label,
+        distanceM: viewedMonth.distanceM,
+        movingTimeS: viewedMonth.movingTimeS,
+        walkCount: viewedMonth.walkCount,
+        avgPaceSecPerKm: viewedMonth.avgPaceSecPerKm,
+        previous: null,
+      },
+    };
+  }, [data, selected, viewedMonth]);
 
   // Swipe navigation between activities (mobile home).
   const navWalks = useMemo(
@@ -956,12 +1012,25 @@ export function ManualClient({
                 </p>
               </div>
             ) : (
-              <div className="wl-detail-main">
+              <>
                 <div className="wl-row">
                   <div className="wl-row-left">
-                    <span className="wl-month-name">{month.label}</span>
+                    <span className="wl-month-name">{viewedMonth.label}</span>
                   </div>
                   <div className="wl-actions">
+                    {hasPrevHeroMonth && (
+                      <button
+                        className="wl-home"
+                        type="button"
+                        aria-label="Previous month"
+                        title="Previous month"
+                        onClick={() => handleHeroMonthNav(-1)}
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M15 18l-6-6 6-6" />
+                        </svg>
+                      </button>
+                    )}
                     <button
                       className="wl-home"
                       type="button"
@@ -970,49 +1039,64 @@ export function ManualClient({
                     >
                       <ShareIcon />
                     </button>
+                    {hasNextHeroMonth && (
+                      <button
+                        className="wl-home"
+                        type="button"
+                        aria-label="Next month"
+                        title="Next month"
+                        onClick={() => handleHeroMonthNav(1)}
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M9 18l6-6-6-6" />
+                        </svg>
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                <div className="wl-hero-line">
-                  <span className="wl-hero-number">{formatKm(month.distanceM)}</span>
-                  <span className="wl-unit">km</span>
-                </div>
+                <div className="wl-detail-main">
+                  <div className="wl-hero-line">
+                    <span className="wl-hero-number">{formatKm(viewedMonth.distanceM)}</span>
+                    <span className="wl-unit">km</span>
+                  </div>
 
-                <div className="wl-stats">
-                  <StatCard label="Walks" value={String(month.walkCount)} />
-                  <StatCard label="Duration" value={formatDuration(month.movingTimeS)} />
-                  <StatCard
-                    label="Avg pace"
-                    value={`${formatPace(month.avgPaceSecPerKm)}/km`}
-                    accent
+                  <div className="wl-stats">
+                    <StatCard label="Walks" value={String(viewedMonth.walkCount)} />
+                    <StatCard label="Duration" value={formatDuration(viewedMonth.movingTimeS)} />
+                    <StatCard
+                      label="Avg pace"
+                      value={`${formatPace(viewedMonth.avgPaceSecPerKm)}/km`}
+                      accent
+                    />
+                  </div>
+
+                  <div className="wl-substats">
+                    <div className="wl-substat">
+                      <div className="wl-row">
+                        <span className="wl-stat-label">Avg / walk</span>
+                        <span className="wl-substat-value">{formatKm(viewedAvgWalk)} km</span>
+                      </div>
+                      <div className="wl-avg-track">
+                        <span style={{ width: `${viewedAvgBarWidth}%` }} />
+                      </div>
+                    </div>
+                    <div className="wl-substat is-peak">
+                      <span className="wl-stat-label">Peak</span>
+                      <span className="wl-peak-value">{formatKm(longest)} km</span>
+                    </div>
+                  </div>
+
+                  <Last7Chart
+                    walks={walks}
+                    onSelectDate={(date) => setSelectedDate(date)}
                   />
+
+                  <p className="wl-detail-hint">
+                    Pick a day in the calendar or a row in history to see its detail.
+                  </p>
                 </div>
-
-                <div className="wl-substats">
-                  <div className="wl-substat">
-                    <div className="wl-row">
-                      <span className="wl-stat-label">Avg / walk</span>
-                      <span className="wl-substat-value">{formatKm(avgWalk)} km</span>
-                    </div>
-                    <div className="wl-avg-track">
-                      <span style={{ width: `${avgBarWidth}%` }} />
-                    </div>
-                  </div>
-                  <div className="wl-substat is-peak">
-                    <span className="wl-stat-label">Peak</span>
-                    <span className="wl-peak-value">{formatKm(longest)} km</span>
-                  </div>
-                </div>
-
-                <Last7Chart
-                  walks={walks}
-                  onSelectDate={(date) => setSelectedDate(date)}
-                />
-
-                <p className="wl-detail-hint">
-                  Pick a day in the calendar or a row in history to see its detail.
-                </p>
-              </div>
+              </>
             )}
           </section>
 
@@ -1198,9 +1282,9 @@ export function ManualClient({
         </div>
       )}
 
-      {shareOpen && data && (
+      {shareOpen && shareData && (
         <ShareSheet
-          data={data}
+          data={shareData}
           selectedWalk={selected}
           selectedPoints={selectedPoints}
           route={selectedRoute}
