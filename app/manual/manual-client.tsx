@@ -23,6 +23,7 @@ import { CalendarCard } from "./calendar-card";
 import { RoutePreview, RouteExplorer, type RoutePoint } from "./route-map";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { HistoryList, type HistorySort } from "./history-list";
+import { DistanceBreakdown } from "./distance-breakdown";
 import { BottomNav } from "./bottom-nav";
 import { medalMap } from "./medals";
 import {
@@ -203,7 +204,6 @@ function Last7Chart({
           {walked.length}/7 active · avg {formatKm(avg)} km
         </span>
       </div>
-
       <div className="l7-plot">
         {avg > 0 && (
           <div className="l7-avg-line" style={{ bottom: `${avgBottom}px` }}>
@@ -261,8 +261,6 @@ function Last7Chart({
           })}
         </div>
       </div>
-
-      <p className="l7-hint">Click an active bar to inspect that day's walk.</p>
     </div>
   );
 }
@@ -714,6 +712,14 @@ export function ManualClient({
   }, [walks, heroAnchor, heroMonthKey, currentMonthKey]);
   const viewedAvgWalk = viewedMonth.walkCount > 0 ? viewedMonth.distanceM / viewedMonth.walkCount : 0;
   const viewedAvgBarWidth = longest > 0 ? Math.min(100, Math.max(12, (viewedAvgWalk / longest) * 100)) : 0;
+  // Walks of the browsed month, newest first — feeds the distance breakdown.
+  const viewedMonthWalks = useMemo(
+    () =>
+      walks
+        .filter((walk) => monthKey(walk.startLocal) === heroMonthKey)
+        .sort((a, b) => (a.startLocal < b.startLocal ? 1 : -1)),
+    [walks, heroMonthKey],
+  );
   const selected = useMemo(() => {
     if (!selectedDate) return null;
     const dayWalks = walks.filter((walk) => walk.startLocal.slice(0, 10) === selectedDate);
@@ -1105,9 +1111,13 @@ export function ManualClient({
                     onSelectDate={(date) => setSelectedDate(date)}
                   />
 
-                  <p className="wl-detail-hint">
-                    Pick a day in the calendar or a row in history to see its detail.
-                  </p>
+                  {/* Keyed by month so the breakdown drawer resets on month nav. */}
+                  <DistanceBreakdown
+                    key={heroMonthKey}
+                    walks={viewedMonthWalks}
+                    monthLabel={viewedMonth.label}
+                    onSelectDate={(date) => setSelectedDate(date)}
+                  />
                 </div>
               </>
             )}
