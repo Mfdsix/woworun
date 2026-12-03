@@ -26,6 +26,14 @@
 html,
 body {
   height: 100%;
+  overflow-x: clip;
+}
+
+@supports not (overflow: clip) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
 }
 
 body {
@@ -2014,10 +2022,12 @@ body {
   .wl-shell {
     height: auto;
     overflow: visible;
+    overflow-x: clip;
   }
 
   .wl-main {
     overflow: visible;
+    overflow-x: clip;
   }
 
   .wl-synced {
@@ -3916,8 +3926,10 @@ input.pin-slot.is-filled {
 .mobile-bar {
   position: fixed;
   bottom: calc(14px + env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: max-content;
   z-index: 60;
   display: inline-flex;
   align-items: center;
@@ -3943,7 +3955,7 @@ input.pin-slot.is-filled {
 }
 
 .mobile-bar:active {
-  transform: translateX(-50%) scale(0.97);
+  scale: 0.97;
 }
 
 .mobile-sheet-backdrop {
@@ -3956,6 +3968,8 @@ input.pin-slot.is-filled {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  /* the open menu must not scroll the page behind it */
+  touch-action: none;
 }
 
 .mobile-sheet {
@@ -4102,18 +4116,12 @@ input.pin-slot.is-filled {
   padding: 12px 0;
 }
 
-/* Swipe navigation on the mobile highlight card */
-.wl-hero {
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.wl-hero.is-swiping {
-  transition: none;
-}
-
+/* Swipe navigation on the mobile highlight card (transform driven from JS) */
 @media (max-width: 599px) {
   .wl-hero {
     touch-action: pan-y;
+    overscroll-behavior-x: none;
+    will-change: transform;
   }
 }
 

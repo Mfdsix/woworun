@@ -75,14 +75,18 @@ export function ShareSheet({
   }, [toast]);
 
   useEffect(() => {
-    const previous = document.body.style.overflow;
+    // Body lock with a shared counter — safe when another overlay
+    // (e.g. the add/clear modal) holds its own lock.
+    const w = window as typeof window & { __bodyLocks?: number };
+    w.__bodyLocks = (w.__bodyLocks ?? 0) + 1;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = previous;
+      w.__bodyLocks = Math.max(0, (w.__bodyLocks ?? 1) - 1);
+      if (!w.__bodyLocks) document.body.style.overflow = "";
       window.removeEventListener("keydown", onKey);
     };
   }, [onClose]);
