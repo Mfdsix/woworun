@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   GpxParseError,
@@ -386,7 +387,10 @@ export function ManualClient({
   useEffect(() => {
     if (!modal) return;
 
-    const previous = document.body.style.overflow;
+    // Body lock with a shared counter — safe when another overlay
+    // (e.g. the share sheet) holds its own lock.
+    const w = window as typeof window & { __bodyLocks?: number };
+    w.__bodyLocks = (w.__bodyLocks ?? 0) + 1;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setModal(null);
@@ -400,7 +404,8 @@ export function ManualClient({
     }, 40);
 
     return () => {
-      document.body.style.overflow = previous;
+      w.__bodyLocks = Math.max(0, (w.__bodyLocks ?? 1) - 1);
+      if (!w.__bodyLocks) document.body.style.overflow = "";
       window.removeEventListener("keydown", onKey);
       window.clearTimeout(timer);
     };
@@ -757,11 +762,35 @@ export function ManualClient({
     [walks],
   );
   const navIndex = selected ? navWalks.findIndex((w) => w.id === selected.id) : -1;
-  const [dragX, setDragX] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const dragStart = useRef({ x: 0, y: 0 });
-  const dragMode = useRef<"idle" | "horizontal" | "vertical">("idle");
   const suppressClickRef = useRef(false);
+
+  // Swipe navigation between activities (mobile home). The card transform is
+  // driven directly through a ref so dragging never triggers a re-render —
+  // it follows the finger 1:1 at 60fps.
+  const swipe = useRef({
+    active: false,
+    animating: false,
+    mode: "idle" as "idle" | "horizontal" | "vertical",
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastT: 0,
+    vx: 0, // px/ms — lets a quick flick commit even on a short drag
+    dx: 0,
+  });
+
+  const SWIPE_DISTANCE = 72; // px of drag to commit
+  const SWIPE_FLICK_V = 0.55; // px/ms of velocity to commit a short drag
+  const SWIPE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+  function setHeroTransform(x: number, transition?: string, opacity?: number) {
+    const el = heroRef.current;
+    if (!el) return;
+    el.style.transition = transition ?? "";
+    if (opacity === undefined) el.style.opacity = "";
+    else el.style.opacity = String(opacity);
+    el.style.transform = x === 0 ? "" : `translateX(${x}px)`;
+  }
 
   function handleSwipeNavigate(dir: 1 | -1) {
     const nextIndex = navIndex + dir;
@@ -774,47 +803,117 @@ export function ManualClient({
   }
 
   function onCardPointerDown(event: React.PointerEvent) {
-    if (!isMobile) return;
-    dragStart.current = { x: event.clientX, y: event.clientY };
-    dragMode.current = "idle";
-    setDragging(true);
+    if (!isMobile || swipe.current.animating) return;
+    const s = swipe.current;
+    s.active = true;
+    s.mode = "idle";
+    s.startX = event.clientX;
+    s.startY = event.clientY;
+    s.lastX = event.clientX;
+    s.lastT = event.timeStamp;
+    s.vx = 0;
+    s.dx = 0;
   }
 
   function onCardPointerMove(event: React.PointerEvent) {
-    if (!dragging) return;
-    const dx = event.clientX - dragStart.current.x;
-    const dy = event.clientY - dragStart.current.y;
-    if (dragMode.current === "idle") {
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-      dragMode.current = Math.abs(dx) > Math.abs(dy) * 1.2 ? "horizontal" : "vertical";
-      if (dragMode.current === "vertical") {
-        setDragging(false);
+    const s = swipe.current;
+    if (!s.active || s.animating) return;
+    const dx = event.clientX - s.startX;
+    const dy = event.clientY - s.startY;
+    if (s.mode === "idle") {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      s.mode = Math.abs(dx) > Math.abs(dy) * 1.2 ? "horizontal" : "vertical";
+      if (s.mode === "vertical") {
+        s.active = false; // let the page scroll normally
         return;
       }
+      // Lock the gesture so the card keeps tracking even if the finger
+      // drifts off the card.
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        /* noop */
+      }
     }
-    if (dragMode.current !== "horizontal") return;
+    if (s.mode !== "horizontal") return;
+
+    const dt = Math.max(event.timeStamp - s.lastT, 1);
+    s.vx = (event.clientX - s.lastX) / dt;
+    s.lastX = event.clientX;
+    s.lastT = event.timeStamp;
+
     const dir = dx < 0 ? 1 : -1;
-    const candidate = navIndex + dir;
-    const inRange = candidate >= -1 && candidate < navWalks.length;
+    const inRange = navIndex + dir >= -1 && navIndex + dir < navWalks.length;
     suppressClickRef.current = true;
-    // Boundary resistance: past the ends the card only moves a quarter.
-    setDragX(inRange ? dx : dx * 0.22);
+    // Boundary resistance: past the ends the card only follows a fifth,
+    // and never more than 90px, so the page never gets pushed sideways.
+    s.dx = inRange ? dx : Math.max(-90, Math.min(90, dx * 0.2));
+    setHeroTransform(s.dx, "none");
+  }
+
+  function settleHero() {
+    const s = swipe.current;
+    setHeroTransform(0, `transform 0.3s ${SWIPE_EASE}`);
+    window.setTimeout(() => {
+      if (!s.active && !s.animating) setHeroTransform(0);
+    }, 320);
   }
 
   function onCardPointerUp() {
-    if (!dragging) return;
-    setDragging(false);
-    if (dragMode.current === "horizontal" && Math.abs(dragX) > 64) {
-      handleSwipeNavigate(dragX < 0 ? 1 : -1);
+    const s = swipe.current;
+    if (!s.active || s.animating) return;
+    s.active = false;
+    s.mode = "idle";
+    const { dx, vx } = s;
+    const dir: 1 | -1 = dx < 0 ? 1 : -1;
+    const canGo = navIndex + dir >= -1 && navIndex + dir < navWalks.length;
+    const far = Math.abs(dx) > SWIPE_DISTANCE;
+    const flick = Math.abs(dx) > 24 && Math.abs(vx) > SWIPE_FLICK_V;
+    if (canGo && (far || flick)) {
+      animateSwipe(dir);
+    } else {
+      settleHero();
     }
-    setDragX(0);
-    dragMode.current = "idle";
   }
 
   function onCardPointerCancel() {
-    setDragging(false);
-    setDragX(0);
-    dragMode.current = "idle";
+    const s = swipe.current;
+    if (s.animating) return;
+    s.active = false;
+    s.mode = "idle";
+    if (s.dx !== 0) {
+      s.dx = 0;
+      settleHero();
+    }
+  }
+
+  function animateSwipe(dir: 1 | -1) {
+    const el = heroRef.current;
+    const s = swipe.current;
+    if (!el) return;
+    s.animating = true;
+    s.dx = 0;
+    const w = el.offsetWidth || 360;
+    el.style.pointerEvents = "none";
+    // Slide the current card out the way the finger went, then bring the
+    // next card in from the opposite side with a soft spring.
+    setHeroTransform(-dir * w * 0.5, `transform 0.2s cubic-bezier(0.4, 0, 1, 1), opacity 0.2s ease`, 0);
+    window.setTimeout(() => {
+      flushSync(() => handleSwipeNavigate(dir));
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setHeroTransform(dir * w * 0.4, "none", 0);
+          requestAnimationFrame(() => {
+            setHeroTransform(0, `transform 0.34s ${SWIPE_EASE}`, 1);
+            window.setTimeout(() => {
+              el.style.pointerEvents = "";
+              if (!s.active) setHeroTransform(0);
+              s.animating = false;
+            }, 360);
+          });
+        });
+      });
+    }, 200);
   }
 
   useEffect(() => {
@@ -851,9 +950,8 @@ export function ManualClient({
       ) : (
         <main className="wl-main">
           <section
-            className={`wl-hero${dragging && Math.abs(dragX) > 4 ? " is-swiping" : ""}`}
+            className="wl-hero"
             ref={heroRef}
-            style={isMobile ? { transform: `translateX(${dragX}px)` } : undefined}
             onPointerDown={onCardPointerDown}
             onPointerMove={onCardPointerMove}
             onPointerUp={onCardPointerUp}
