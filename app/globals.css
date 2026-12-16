@@ -3608,6 +3608,11 @@ input.pin-slot.is-filled {
   filter: drop-shadow(0 0 8px rgba(252, 76, 2, 0.3));
 }
 
+.route-base-dim {
+  stroke: rgba(252, 76, 2, 0.2);
+  stroke-width: 12;
+}
+
 .map-km-marker {
   cursor: pointer;
 }
