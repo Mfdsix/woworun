@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cumulativeDistancesM } from "@/lib/gpx";
 import { formatDuration, formatKm, formatPace } from "@/lib/format";
 import type { WalkSession } from "@/lib/strava/types";
@@ -106,6 +106,186 @@ function pathTo(points: { x: number; y: number }[], from: number, to: number): s
     d += `${i === from ? "M" : "L"}${points[i].x.toFixed(1)} ${points[i].y.toFixed(1)} `;
   }
   return d;
+}
+
+function indexAtDistance(cum: number[], meters: number): number {
+  const last = cum.length - 1;
+  if (meters >= cum[last]) return last;
+  let lo = 0;
+  let hi = last;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid] <= meters) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/* ------------------------------------------------------------------ */
+/* Flat mini person that walks the route                               */
+/* ------------------------------------------------------------------ */
+
+const WALKER = {
+  hipDrop: 24, // hip height above the ground line
+  thigh: 12.5,
+  shin: 12.5,
+  torso: 15, // hip → shoulder
+  headR: 6.2,
+  armUpper: 7.5,
+  armFore: 7.5,
+  jacket: "#fc4c02",
+  jacketDark: "#c23a02",
+  pants: "#2b2b31",
+  pantsDark: "#1d1d22",
+  shoe: "#f4f4f5",
+  skin: "#e5b48f",
+  hair: "#3a3a41",
+};
+
+type WalkerPt = { x: number; y: number };
+
+function walkerOffset(angle: number, length: number): WalkerPt {
+  return { x: Math.sin(angle) * length, y: Math.cos(angle) * length };
+}
+
+function walkerAdd(a: WalkerPt, b: WalkerPt): WalkerPt {
+  return { x: a.x + b.x, y: a.y + b.y };
+}
+
+function polylineOf(points: WalkerPt[]): string {
+  return points.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ");
+}
+
+/// A small side-view walker, flat style, posed by `phase` (radians, one
+/// full leg cycle = 2π) and `swing` (0 standing → 1 full stride).
+function RouteWalker({
+  x,
+  y,
+  flip,
+  phase,
+  swing,
+}: {
+  x: number;
+  y: number;
+  flip: 1 | -1;
+  phase: number;
+  swing: number;
+}) {
+  const s = Math.max(0, Math.min(1, swing));
+  const lift = 2.2 * Math.abs(Math.cos(phase)) * s;
+
+  const hip: WalkerPt = { x: 0, y: -(WALKER.hipDrop + lift) };
+  const shoulder: WalkerPt = { x: 2.4 * s, y: hip.y - WALKER.torso };
+
+  // Legs — the front leg leads with sin(phase); the knee bends hardest
+  // mid-swing and straightens for footstrike.
+  const thighA = 0.46 * Math.sin(phase) * s;
+  const bendA = (0.1 + 0.5 * Math.max(0, Math.cos(phase))) * s;
+  const kneeA = walkerAdd(hip, walkerOffset(thighA, WALKER.thigh));
+  const footA = walkerAdd(kneeA, walkerOffset(thighA - bendA, WALKER.shin));
+
+  const thighB = -thighA;
+  const bendB = (0.1 + 0.5 * Math.max(0, -Math.cos(phase))) * s;
+  const kneeB = walkerAdd(hip, walkerOffset(thighB, WALKER.thigh));
+  const footB = walkerAdd(kneeB, walkerOffset(thighB - bendB, WALKER.shin));
+
+  // Arms swing opposite the legs, elbows gently forward.
+  const armA = -0.34 * Math.sin(phase) * s;
+  const elbowA = walkerAdd(shoulder, walkerOffset(armA, WALKER.armUpper));
+  const handA = walkerAdd(elbowA, walkerOffset(armA + 0.32 * s, WALKER.armFore));
+  const shoulderB: WalkerPt = { x: shoulder.x - 1.5, y: shoulder.y + 0.5 };
+  const armB = -armA;
+  const elbowB = walkerAdd(shoulderB, walkerOffset(armB, WALKER.armUpper));
+  const handB = walkerAdd(elbowB, walkerOffset(armB + 0.32 * s, WALKER.armFore));
+
+  const head: WalkerPt = { x: shoulder.x + 1.3, y: shoulder.y - 8.6 };
+  const jacketX = shoulder.x / 2 - 7.2;
+  const jacketY = shoulder.y - 3.6;
+
+  return (
+    <g transform={`translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${flip} 1)`}>
+      <ellipse
+        cx={0.5}
+        cy={2}
+        rx={Math.max(6, 13.5 - lift * 1.2)}
+        ry={3.4}
+        fill="rgba(0,0,0,0.34)"
+      />
+      <polyline
+        points={polylineOf([shoulderB, elbowB, handB])}
+        fill="none"
+        stroke={WALKER.jacketDark}
+        strokeWidth={4.4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <polyline
+        points={polylineOf([hip, kneeB, footB])}
+        fill="none"
+        stroke={WALKER.pantsDark}
+        strokeWidth={5.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <line
+        x1={footB.x}
+        y1={footB.y}
+        x2={footB.x + 4.2}
+        y2={footB.y - 0.6}
+        stroke={WALKER.shoe}
+        strokeWidth={3.4}
+        strokeLinecap="round"
+        opacity={0.85}
+      />
+      <rect
+        x={jacketX}
+        y={jacketY}
+        width={14.4}
+        height={hip.y + 2 - jacketY}
+        rx={5}
+        fill={WALKER.jacket}
+      />
+      <line
+        x1={shoulder.x / 2 + 0.8}
+        y1={jacketY + 2.5}
+        x2={shoulder.x / 2 + 0.8}
+        y2={hip.y}
+        stroke={WALKER.jacketDark}
+        strokeWidth={1.4}
+        opacity={0.8}
+      />
+      <polyline
+        points={polylineOf([hip, kneeA, footA])}
+        fill="none"
+        stroke={WALKER.pants}
+        strokeWidth={5.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <line
+        x1={footA.x}
+        y1={footA.y}
+        x2={footA.x + 4.6}
+        y2={footA.y - 0.7}
+        stroke={WALKER.shoe}
+        strokeWidth={3.6}
+        strokeLinecap="round"
+      />
+      <circle cx={head.x} cy={head.y} r={WALKER.headR} fill={WALKER.skin} />
+      <path
+        d={`M${(head.x - WALKER.headR).toFixed(2)} ${head.y.toFixed(2)} A${WALKER.headR} ${WALKER.headR} 0 0 1 ${(head.x + WALKER.headR).toFixed(2)} ${head.y.toFixed(2)} Z`}
+        fill={WALKER.hair}
+      />
+      <polyline
+        points={polylineOf([shoulder, elbowA, handA])}
+        fill="none"
+        stroke={WALKER.jacket}
+        strokeWidth={4.4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -256,6 +436,13 @@ export function RouteExplorer({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(0.2);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const playingRef = useRef(false);
+  const swingRef = useRef(0);
+  const swingRaf = useRef(0);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const phaseRef = useRef(0);
+  const [swing, setSwing] = useState(0);
+  const [walkPhase, setWalkPhase] = useState(0);
   const dragRef = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
 
@@ -265,6 +452,19 @@ export function RouteExplorer({
   const elapsedS = puck.t;
   const overallPace = totalSeconds / (totalMeters / 1000);
   const activeSeg = activeKm ? segments.find((s) => s.km === activeKm) : null;
+
+  // Walker faces the direction of travel.
+  const walkDirFrom = pointAtDistance(cum, points, projected, Math.max(0, scrubMeters - 5));
+  const walkDirTo = pointAtDistance(cum, points, projected, Math.min(totalMeters, scrubMeters + 5));
+  const walkerFlip: 1 | -1 = walkDirTo.x - walkDirFrom.x < -0.4 ? -1 : 1;
+
+  // Trail walked so far: bright over the dim full route.
+  const coveredPath = useMemo(() => {
+    if (scrubMeters <= 0.5) return "";
+    const lo = indexAtDistance(cum, scrubMeters);
+    return pathTo(projected, 0, lo) + `L${puck.x.toFixed(1)} ${puck.y.toFixed(1)}`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cum, projected, scrubMeters, puck.x, puck.y]);
 
   // First-person camera: heading = direction of travel around the puck.
   // Asymmetric window (a little behind, mostly ahead) so the path ahead
@@ -305,14 +505,54 @@ export function RouteExplorer({
     : `translate(${pan.x} ${pan.y}) scale(${zoom})`;
 
   function stopPlayback() {
+    playingRef.current = false;
     setPlaying(false);
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
+    startSwing(0);
   }
 
-  useEffect(() => () => stopPlayback(), []);
+  /// Ease the stride amplitude toward `target` (1 = walking, 0 = standing).
+  const startSwing = useCallback((target: number) => {
+    cancelAnimationFrame(swingRaf.current);
+    if (settleTimer.current) {
+      clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+    }
+    const ease = () => {
+      const next = swingRef.current + (target - swingRef.current) * 0.18;
+      if (Math.abs(next - target) < 0.02) {
+        swingRef.current = target;
+        setSwing(target);
+        return;
+      }
+      swingRef.current = next;
+      setSwing(next);
+      swingRaf.current = window.requestAnimationFrame(ease);
+    };
+    swingRaf.current = window.requestAnimationFrame(ease);
+  }, []);
+
+  /// Keep the walker stepping while the user scrubs, then settle to standing.
+  const bumpSwing = useCallback(() => {
+    startSwing(1);
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = null;
+      if (!playingRef.current) startSwing(0);
+    }, 600);
+  }, [startSwing]);
+
+  useEffect(() => {
+    return () => {
+      stopPlayback();
+      cancelAnimationFrame(swingRaf.current);
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!playing) return;
@@ -332,6 +572,24 @@ export function RouteExplorer({
         intervalRef.current = null;
       }
     };
+  }, [playing, speed]);
+
+  // Step cadence runs on wall-clock time (not route meters) so the legs
+  // never strobe on fast-forward — playback already fast-forwards distance.
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    let last = performance.now();
+    const omega = Math.PI * 2 * (0.45 + speed * 0.5); // leg cycles per second
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      phaseRef.current = (phaseRef.current + omega * dt) % (Math.PI * 2);
+      setWalkPhase(phaseRef.current);
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
   }, [playing, speed]);
 
   useEffect(() => {
@@ -853,6 +1111,11 @@ export function RouteExplorer({
                     strokeLinejoin="round"
                   />
                 ))
+              ) : coveredPath ? (
+                <>
+                  <path d={basePath} className="route-base route-base-dim" />
+                  <path d={coveredPath} className="route-base route-base-explorer" />
+                </>
               ) : (
                 <path
                   key={basePath}
@@ -895,10 +1158,14 @@ export function RouteExplorer({
                 className="map-finish-dot"
               />
 
-              <g>
-                <circle cx={puck.x} cy={puck.y} r={18} fill={ACCENT} fillOpacity={0.28} />
-                <circle cx={puck.x} cy={puck.y} r={9} fill={ACCENT} stroke="#fff" strokeWidth={3} />
-              </g>
+              <circle cx={puck.x} cy={puck.y} r={17} fill={ACCENT} fillOpacity={0.16} />
+              <RouteWalker
+                x={puck.x}
+                y={puck.y}
+                flip={walkerFlip}
+                phase={walkPhase}
+                swing={swing}
+              />
             </g>
             )}
           </svg>
@@ -1001,7 +1268,13 @@ export function RouteExplorer({
                 stopPlayback();
                 return;
               }
-              if (scrub >= 100) setScrub(0);
+              if (scrub >= 100) {
+                setScrub(0);
+                phaseRef.current = 0;
+                setWalkPhase(0);
+              }
+              playingRef.current = true;
+              startSwing(1);
               setPlaying(true);
             }}
           >
@@ -1019,6 +1292,9 @@ export function RouteExplorer({
             value={Math.round(scrub)}
             onChange={(event) => {
               stopPlayback();
+              phaseRef.current = (phaseRef.current + 0.6) % (Math.PI * 2);
+              setWalkPhase(phaseRef.current);
+              bumpSwing();
               setScrub(Number(event.target.value));
             }}
             aria-label="Route position"
