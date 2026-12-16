@@ -466,6 +466,21 @@ export function RouteExplorer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cum, projected, scrubMeters, puck.x, puck.y]);
 
+  // Local walking speed (m/s of real time) around the puck, from the GPS
+  // timestamps. This is what the walker's cadence follows.
+  const localSpeedMps = useMemo(() => {
+    const fromM = Math.max(0, scrubMeters - 8);
+    const toM = Math.min(totalMeters, scrubMeters + 8);
+    const from = pointAtDistance(cum, points, projected, fromM);
+    const to = pointAtDistance(cum, points, projected, toM);
+    const dt = to.t - from.t;
+    if (dt > 1) return Math.max(0, (toM - fromM) / dt);
+    // No usable timestamps (or a long gap): fall back to the average pace.
+    return totalSeconds > 10 ? totalMeters / totalSeconds : 1.4;
+  }, [cum, points, projected, scrubMeters, totalMeters, totalSeconds]);
+  const localSpeedRef = useRef(localSpeedMps);
+  localSpeedRef.current = localSpeedMps;
+
   // First-person camera: heading = direction of travel around the puck.
   // Asymmetric window (a little behind, mostly ahead) so the path ahead
   // stays centered on screen; easing smooths the sweep through turns.
@@ -575,17 +590,34 @@ export function RouteExplorer({
   }, [playing, speed]);
 
   // Step cadence runs on wall-clock time (not route meters) so the legs
-  // never strobe on fast-forward — playback already fast-forwards distance.
+  // never strobe on fast-forward. The cadence itself follows the local
+  // GPS pace — brisk on fast splits, standing still wherever the track
+  // shows the walk paused. Playback speed scales it for fast-forward feel.
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
     let last = performance.now();
-    const omega = Math.PI * 2 * (0.45 + speed * 0.5); // leg cycles per second
+    let omega = Math.PI * 2 * 1.0;
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      const pace = Math.max(0, localSpeedRef.current);
+      // ~1.35 m of real ground per leg cycle; clamp so bursts never strobe.
+      const targetOmega =
+        Math.PI * 2 * Math.min(2.8, (pace / 1.35) * Math.sqrt(speed));
+      omega += (targetOmega - omega) * Math.min(1, dt * 3.5);
       phaseRef.current = (phaseRef.current + omega * dt) % (Math.PI * 2);
       setWalkPhase(phaseRef.current);
+
+      // Stride amplitude follows the pace too: a GPS pause = standing.
+      const swingTarget = pace > 0.15 ? 1 : 0;
+      const nextSwing =
+        swingRef.current + (swingTarget - swingRef.current) * Math.min(1, dt * 5);
+      const settled = Math.abs(nextSwing - swingTarget) < 0.02;
+      swingRef.current = settled ? swingTarget : nextSwing;
+      setSwing((current) =>
+        Math.abs(current - swingRef.current) < 0.004 ? current : swingRef.current,
+      );
       raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
