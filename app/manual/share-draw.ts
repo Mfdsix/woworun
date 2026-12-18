@@ -8,6 +8,12 @@ export const SHARE_SIZES: Record<ShareFormat, { width: number; height: number }>
   "9:16": { width: 1080, height: 1920 },
 };
 
+export type ShareMode = "card" | "full" | "minimal";
+
+export const SHARE_MODE_ORDER: ShareMode[] = ["card", "full", "minimal"];
+
+const FULL_SIZE = { width: 1080, height: 1620 };
+
 export type ShareStickerLayer = {
   img: HTMLImageElement;
   /** center position as a fraction of the canvas */
@@ -31,11 +37,22 @@ export type ShareDrawOptions = {
   route: RoutePoint[] | null;
 };
 
-export function shareCanvasSize(format: ShareFormat): { width: number; height: number } {
+export function shareCanvasSize(
+  format: ShareFormat,
+  mode: ShareMode = "card",
+): { width: number; height: number } {
+  if (mode === "full") return FULL_SIZE;
+  if (mode === "minimal") return SHARE_SIZES["9:16"];
   return SHARE_SIZES[format];
 }
 
-export function shareFileName(dateISO: string, format: ShareFormat): string {
+export function shareFileName(
+  dateISO: string,
+  format: ShareFormat,
+  mode: ShareMode = "card",
+): string {
+  if (mode === "full") return `walk-log-${dateISO.slice(0, 10)}-full.png`;
+  if (mode === "minimal") return `walk-log-${dateISO.slice(0, 10)}-story-minimal.png`;
   const ratio = format === "9:16" ? "story" : "post";
   return `walk-log-${dateISO.slice(0, 10)}-${ratio}.png`;
 }
@@ -334,6 +351,294 @@ export function drawShareImage(
     );
     ctx.drawImage(sticker.img, rect.x, rect.y, rect.width, rect.height);
   }
+
+  ctx.restore();
+}
+
+/** Full-bleed photo with a blur — used as the glass-card background. */
+function drawBlurredCover(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  width: number,
+  height: number,
+  blurPx = 28,
+): void {
+  const fit = coverFit(img.width, img.height, width, height);
+  const supportsFilter = typeof ctx.filter === "string";
+
+  if (supportsFilter) {
+    ctx.save();
+    // Overscan so blurred edges don't reveal transparent gaps.
+    const bleed = blurPx * 2;
+    ctx.filter = `blur(${blurPx}px)`;
+    ctx.drawImage(
+      img,
+      fit.x - bleed,
+      fit.y - bleed,
+      fit.width + bleed * 2,
+      fit.height + bleed * 2,
+    );
+    ctx.restore();
+    return;
+  }
+
+  // Fallback for browsers without ctx.filter (older Safari): downscale then
+  // upscale with smoothing — a cheap blur that keeps the effect on old iOS.
+  const factor = Math.max(2, Math.round(blurPx / 6));
+  const small = document.createElement("canvas");
+  small.width = Math.max(1, Math.round(width / factor));
+  small.height = Math.max(1, Math.round(height / factor));
+  const sctx = small.getContext("2d");
+  if (!sctx) return;
+  const smallFit = coverFit(img.width, img.height, small.width, small.height);
+  sctx.drawImage(img, smallFit.x, smallFit.y, smallFit.width, smallFit.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(small, 0, 0, width, height);
+}
+
+export type FullCardDrawOptions = {
+  width: number;
+  height: number;
+  data: DashboardData;
+  selectedWalk: WalkSession | null;
+  selectedPoints: number;
+  /** optional custom photo — drawn blurred behind the card (glass style) */
+  photo: HTMLImageElement | null;
+  fonts: ShareFonts;
+};
+
+/** Mode "full": a faithful replica of the wl-hero card shown on the page. */
+export function drawFullCardShare(
+  ctx: CanvasRenderingContext2D,
+  options: FullCardDrawOptions,
+): void {
+  const { width, height, data, selectedWalk, selectedPoints, photo, fonts } = options;
+  const sans = fonts.sans;
+  const mono = fonts.mono;
+  const isWalk = Boolean(selectedWalk);
+
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+
+  if (photo) {
+    // Custom image background: blur + dark overlay (same style as card mode).
+    drawBlurredCover(ctx, photo, width, height, 28);
+    const overlay = ctx.createLinearGradient(0, 0, 0, height);
+    overlay.addColorStop(0, "rgba(9,9,11,0.2)");
+    overlay.addColorStop(0.5, "rgba(9,9,11,0.42)");
+    overlay.addColorStop(1, "rgba(9,9,11,0.8)");
+    ctx.fillStyle = overlay;
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    // Solid background + glow when there is no photo.
+    const bg = ctx.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, "#18181c");
+    bg.addColorStop(1, BG);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+    const glow = ctx.createRadialGradient(
+      width * 0.2,
+      height * 0.12,
+      0,
+      width * 0.2,
+      height * 0.12,
+      width * 0.6,
+    );
+    glow.addColorStop(0, "rgba(252,76,2,0.14)");
+    glow.addColorStop(1, "rgba(252,76,2,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // Full-bleed card mirroring .wl-hero: border, accent line on top. Glass
+  // when a photo sits behind it, solid otherwise.
+  const pad = 48;
+  const cardX = pad;
+  const cardY = pad;
+  const cardW = width - pad * 2;
+  const cardH = height - pad * 2;
+  ctx.fillStyle = photo ? "rgba(18,18,21,0.66)" : "#141416";
+  roundRect(ctx, cardX, cardY, cardW, cardH, 36);
+  ctx.fill();
+  ctx.strokeStyle = photo ? "rgba(255,255,255,0.12)" : LINE;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  const accent = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY);
+  accent.addColorStop(0, ACCENT);
+  accent.addColorStop(1, "rgba(252,76,2,0)");
+  ctx.fillStyle = accent;
+  ctx.fillRect(cardX, cardY, cardW, 6);
+
+  const p = 64;
+
+  // Kicker "WALK LOG" + label (month / activity name).
+  drawText(ctx, "WALK LOG", cardX + p, cardY + 96, {
+    size: 26,
+    weight: 700,
+    family: mono,
+    color: ACCENT,
+  });
+  const label = isWalk && selectedWalk ? selectedWalk.name : data.month.label ?? "";
+  let labelSize = 64;
+  while (labelSize > 34) {
+    ctx.font = `700 ${labelSize}px ${mono}`;
+    if (ctx.measureText(label).width <= cardW - 2 * p) break;
+    labelSize -= 2;
+  }
+  drawText(ctx, label, cardX + p, cardY + 170, {
+    size: labelSize,
+    weight: 700,
+    family: mono,
+    color: TEXT,
+  });
+
+  const contextText = isWalk && selectedWalk
+    ? `${shortDate(selectedWalk.startLocal)} · ${selectedWalk.startLocal.slice(11, 16)}`
+    : `${data.month.walkCount} walks`;
+  drawText(ctx, contextText, cardX + p, cardY + 216, {
+    size: 30,
+    weight: 500,
+    family: mono,
+    color: photo ? "#e4e4e7" : MUTED,
+  });
+
+  // Giant number.
+  const meters = isWalk && selectedWalk ? selectedWalk.distanceM : data.month.distanceM;
+  const numberSize = 300;
+  const numberY = cardY + cardH * 0.52;
+  const numberWidth = drawText(ctx, km(meters), cardX + p, numberY, {
+    size: numberSize,
+    weight: 900,
+    family: sans,
+    color: TEXT,
+  });
+  drawText(ctx, "km", cardX + p + numberWidth + 28, numberY, {
+    size: 120,
+    weight: 800,
+    family: sans,
+    color: ACCENT,
+  });
+
+  // Stat trio.
+  const statLabelY = cardY + cardH * 0.68;
+  const statValueY = cardY + cardH * 0.75;
+  const statGap = 56;
+  const statWidth = (cardW - 2 * p - 2 * statGap) / 3;
+  const stats = isWalk && selectedWalk
+    ? [
+        { label: "DURATION", value: formatSeconds(selectedWalk.movingTimeS) },
+        {
+          label: "PACE",
+          value: paceText(selectedWalk.movingTimeS / (selectedWalk.distanceM / 1000)),
+        },
+        { label: "POINTS", value: `+${selectedPoints}` },
+      ]
+    : [
+        { label: "WALKS", value: String(data.month.walkCount) },
+        { label: "DURATION", value: formatSeconds(data.month.movingTimeS) },
+        { label: "AVG PACE", value: paceText(data.month.avgPaceSecPerKm) },
+      ];
+  stats.forEach((stat, index) => {
+    const x = cardX + p + index * (statWidth + statGap);
+    drawText(ctx, stat.label, x, statLabelY, {
+      size: 28,
+      weight: 600,
+      family: mono,
+      color: MUTED,
+    });
+    drawText(ctx, stat.value, x, statValueY, {
+      size: 64,
+      weight: 700,
+      family: sans,
+      color: TEXT,
+    });
+  });
+
+  // Footer brand.
+  drawText(ctx, "walk log · manual", cardX + p, cardY + cardH - 56, {
+    size: 24,
+    weight: 500,
+    family: mono,
+    color: MUTED,
+  });
+
+  ctx.restore();
+}
+
+export type MinimalDrawOptions = {
+  width: number;
+  height: number;
+  photo: HTMLImageElement | null;
+  route: RoutePoint[] | null;
+  fonts: ShareFonts;
+};
+
+/** Mode "minimal": custom image full-bleed + GPX route centered as the accent. */
+export function drawMinimalShare(
+  ctx: CanvasRenderingContext2D,
+  options: MinimalDrawOptions,
+): void {
+  const { width, height, photo, route, fonts } = options;
+
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+
+  if (photo) {
+    const fit = coverFit(photo.width, photo.height, width, height);
+    ctx.drawImage(photo, fit.x, fit.y, fit.width, fit.height);
+    const overlay = ctx.createLinearGradient(0, 0, 0, height);
+    overlay.addColorStop(0, "rgba(9,9,11,0.05)");
+    overlay.addColorStop(1, "rgba(9,9,11,0.45)");
+    ctx.fillStyle = overlay;
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    const bg = ctx.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, "#18181c");
+    bg.addColorStop(1, BG);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // GPX route centered, orange with a soft glow (accent, not watermark).
+  if (route && route.length >= 2) {
+    const x = width * 0.1;
+    const y = height * 0.3;
+    const w = width * 0.8;
+    const h = height * 0.4;
+    const projected = projectRoute(route, x, y, w, h, Math.min(w, h) * 0.14);
+    const path = projected
+      .map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(" ");
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(252,76,2,0.25)"; // glow
+    ctx.lineWidth = 36;
+    ctx.stroke(new Path2D(path));
+    ctx.strokeStyle = ACCENT;
+    ctx.lineWidth = 14;
+    ctx.stroke(new Path2D(path));
+    const start = projected[0];
+    const end = projected[projected.length - 1];
+    ctx.fillStyle = ACCENT;
+    ctx.beginPath();
+    ctx.arc(start.x, start.y, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(end.x, end.y, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Small brand under the center.
+  drawText(ctx, "WALK LOG", width / 2, height - 72, {
+    size: 28,
+    weight: 700,
+    family: fonts.mono,
+    color: MUTED,
+    align: "center",
+  });
 
   ctx.restore();
 }

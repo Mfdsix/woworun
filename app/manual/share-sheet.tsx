@@ -1,13 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   clampRange,
   coverFit,
+  drawFullCardShare,
+  drawMinimalShare,
   drawShareImage,
+  SHARE_MODE_ORDER,
   shareCanvasSize,
   shareFileName,
   stickerRect,
+  type ShareMode,
   type ShareStickerLayer,
 } from "./share-draw";
 import type { RoutePoint } from "./route-map";
@@ -18,6 +23,12 @@ type Format = "4:5" | "9:16";
 const FORMATS: Record<Format, { width: number; height: number; label: string }> = {
   "4:5": { width: 1080, height: 1350, label: "4:5 post" },
   "9:16": { width: 1080, height: 1920, label: "9:16 story" },
+};
+
+const SHARE_MODE_LABELS: Record<ShareMode, string> = {
+  card: "Card",
+  full: "Full card",
+  minimal: "Minimal",
 };
 
 function todayInJakarta(): string {
@@ -52,10 +63,27 @@ export function ShareSheet({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const photoRearRef = useRef<HTMLInputElement>(null);
   const photoUserRef = useRef<HTMLInputElement>(null);
+  const photoUploadRef = useRef<HTMLInputElement>(null);
   const stickerRef = useRef<HTMLInputElement>(null);
   const dragRef = useRef<DragTarget | null>(null);
 
-  const { width, height } = shareCanvasSize(format);
+  const [mode, setMode] = useState<ShareMode>("card");
+  const stageRef = useRef<HTMLDivElement>(null);
+  // Pager swipe state — driven through refs so dragging never re-renders.
+  const stageSwipe = useRef({
+    active: false,
+    animating: false,
+    axis: "idle" as "idle" | "horizontal" | "vertical",
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastT: 0,
+    vx: 0, // px/ms — a quick flick commits even on a short drag
+    dx: 0,
+  });
+
+  const modeIndex = SHARE_MODE_ORDER.indexOf(mode);
+  const { width, height } = shareCanvasSize(format, mode);
   const routeShown = Boolean(route && routeOn && selectedWalk);
 
   useEffect(() => {
@@ -106,23 +134,44 @@ export function ShareSheet({
       mono: getComputedStyle(kicker).fontFamily,
     };
 
-    drawShareImage(ctx, {
-      width,
-      height,
-      data,
-      selectedWalk,
-      selectedPoints,
-      photo: photo?.img ?? null,
-      sticker: sticker
-        ? { img: sticker.img, cx: sticker.cx, cy: sticker.cy, scale: sticker.scale }
-        : null,
-      fonts,
-      route: routeShown ? route : null,
-    });
+    if (mode === "full") {
+      drawFullCardShare(ctx, {
+        width,
+        height,
+        data,
+        selectedWalk,
+        selectedPoints,
+        photo: photo?.img ?? null,
+        fonts,
+      });
+    } else if (mode === "minimal") {
+      drawMinimalShare(ctx, {
+        width,
+        height,
+        photo: photo?.img ?? null,
+        route: routeShown ? route : null,
+        fonts,
+      });
+    } else {
+      drawShareImage(ctx, {
+        width,
+        height,
+        data,
+        selectedWalk,
+        selectedPoints,
+        photo: photo?.img ?? null,
+        sticker: sticker
+          ? { img: sticker.img, cx: sticker.cx, cy: sticker.cy, scale: sticker.scale }
+          : null,
+        fonts,
+        route: routeShown ? route : null,
+      });
+    }
   }, [
     data,
     format,
     fontsReady,
+    mode,
     photo,
     route,
     routeShown,
@@ -183,7 +232,7 @@ export function ShareSheet({
   }
 
   function onPointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (!sticker || !canvasRef.current) return;
+    if (mode !== "card" || !sticker || !canvasRef.current) return;
     const canvas = canvasRef.current;
     const rect = event.currentTarget.getBoundingClientRect();
     const px = (event.clientX - rect.left) * (canvas.width / rect.width);
@@ -233,6 +282,141 @@ export function ShareSheet({
     dragRef.current = null;
   }
 
+  // ---- Mode pager swipe (card · full card · minimal) ----
+
+  const SWIPE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+  function setStageTransform(x: number, transition?: string, opacity?: number) {
+    const el = stageRef.current;
+    if (!el) return;
+    el.style.transition = transition ?? "";
+    if (opacity === undefined) el.style.opacity = "";
+    else el.style.opacity = String(opacity);
+    el.style.transform = x === 0 ? "" : `translateX(${x}px)`;
+  }
+
+  function onStagePointerDown(event: React.PointerEvent) {
+    const s = stageSwipe.current;
+    if (s.animating) return;
+    // Sticker drags win over pager swipes in card mode.
+    if (mode === "card" && sticker && canvasRef.current) {
+      const canvas = canvasRef.current;
+      const rect = canvas.getBoundingClientRect();
+      const px = (event.clientX - rect.left) * (canvas.width / rect.width);
+      const py = (event.clientY - rect.top) * (canvas.height / rect.height);
+      const r = stickerRect(
+        {
+          canvasWidth: canvas.width,
+          canvasHeight: canvas.height,
+          scale: sticker.scale,
+          cx: sticker.cx,
+          cy: sticker.cy,
+        },
+        sticker.img,
+      );
+      if (px >= r.x && px <= r.x + r.width && py >= r.y && py <= r.y + r.height) return;
+    }
+    s.active = true;
+    s.axis = "idle";
+    s.startX = event.clientX;
+    s.startY = event.clientY;
+    s.lastX = event.clientX;
+    s.lastT = event.timeStamp;
+    s.vx = 0;
+    s.dx = 0;
+  }
+
+  function onStagePointerMove(event: React.PointerEvent) {
+    const s = stageSwipe.current;
+    if (!s.active || s.animating) return;
+    const dx = event.clientX - s.startX;
+    const dy = event.clientY - s.startY;
+    if (s.axis === "idle") {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      s.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? "horizontal" : "vertical";
+      if (s.axis === "vertical") {
+        s.active = false; // let the sheet scroll normally
+        return;
+      }
+      // Lock the gesture so the pager keeps tracking off-stage drifts.
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        /* noop */
+      }
+    }
+    if (s.axis !== "horizontal") return;
+    const dt = Math.max(event.timeStamp - s.lastT, 1);
+    s.vx = (event.clientX - s.lastX) / dt;
+    s.lastX = event.clientX;
+    s.lastT = event.timeStamp;
+    const dir = dx < 0 ? 1 : -1;
+    const inRange = modeIndex + dir >= 0 && modeIndex + dir < SHARE_MODE_ORDER.length;
+    // Boundary resistance: past the ends the pager only follows a fifth,
+    // capped so the sheet never gets pushed sideways.
+    s.dx = inRange ? dx : Math.max(-120, Math.min(120, dx * 0.2));
+    setStageTransform(s.dx, "none");
+  }
+
+  function settleStage() {
+    const s = stageSwipe.current;
+    setStageTransform(0, `transform 0.3s ${SWIPE_EASE}`);
+    window.setTimeout(() => {
+      if (!s.active && !s.animating) setStageTransform(0);
+    }, 320);
+  }
+
+  function onStagePointerUp() {
+    const s = stageSwipe.current;
+    if (!s.active || s.animating) return;
+    s.active = false;
+    s.axis = "idle";
+    const { dx, vx } = s;
+    const dir: 1 | -1 = dx < 0 ? 1 : -1;
+    const canGo = modeIndex + dir >= 0 && modeIndex + dir < SHARE_MODE_ORDER.length;
+    const far = Math.abs(dx) > 64;
+    const flick = Math.abs(dx) > 24 && Math.abs(vx) > 0.55;
+    if (canGo && (far || flick)) {
+      animateStage(dir);
+    } else {
+      settleStage();
+    }
+  }
+
+  function animateStage(dir: 1 | -1) {
+    const el = stageRef.current;
+    const s = stageSwipe.current;
+    if (!el) return;
+    s.animating = true;
+    s.dx = 0;
+    const w = el.offsetWidth || 400;
+    el.style.pointerEvents = "none";
+    // Slide the current layout out the way the finger went, then bring the
+    // next layout in from the opposite side with a soft spring.
+    setStageTransform(
+      -dir * w * 0.6,
+      "transform 0.2s cubic-bezier(0.4, 0, 1, 1), opacity 0.2s ease",
+      0,
+    );
+    window.setTimeout(() => {
+      const next = SHARE_MODE_ORDER[modeIndex + dir];
+      if (next) flushSync(() => setMode(next));
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setStageTransform(dir * w * 0.4, "none", 0);
+          requestAnimationFrame(() => {
+            setStageTransform(0, `transform 0.34s ${SWIPE_EASE}`, 1);
+            window.setTimeout(() => {
+              el.style.pointerEvents = "";
+              if (!s.active) setStageTransform(0);
+              s.animating = false;
+            }, 360);
+          });
+        });
+      });
+    }, 200);
+  }
+
   function download() {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -246,7 +430,7 @@ export function ShareSheet({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = shareFileName(todayInJakarta(), format);
+      anchor.download = shareFileName(todayInJakarta(), format, mode);
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 2000);
       setToast("Image downloaded.");
@@ -264,7 +448,7 @@ export function ShareSheet({
     setBusy(false);
     if (!blob) return;
 
-    const file = new File([blob], shareFileName(todayInJakarta(), format), {
+    const file = new File([blob], shareFileName(todayInJakarta(), format, mode), {
       type: "image/png",
     });
     const nav = navigator as Navigator & {
@@ -303,74 +487,142 @@ export function ShareSheet({
           </button>
         </div>
 
-        <canvas
-          ref={canvasRef}
-          className="share-canvas"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        />
+        <div
+          ref={stageRef}
+          className="share-stage"
+          onPointerDown={onStagePointerDown}
+          onPointerMove={onStagePointerMove}
+          onPointerUp={onStagePointerUp}
+          onPointerCancel={onStagePointerUp}
+        >
+          <canvas
+            ref={canvasRef}
+            className="share-canvas"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+          />
+        </div>
 
-        <div className="wl-tabs" role="tablist" aria-label="Image size">
-          {(Object.keys(FORMATS) as Format[]).map((key) => (
+        <div className="share-dots" role="tablist" aria-label="Share layout">
+          {SHARE_MODE_ORDER.map((m) => (
             <button
-              key={key}
+              key={m}
               type="button"
               role="tab"
-              aria-selected={format === key}
-              className={format === key ? "is-active" : ""}
-              onClick={() => setFormat(key)}
-            >
-              {FORMATS[key].label}
-            </button>
+              aria-selected={mode === m}
+              aria-label={SHARE_MODE_LABELS[m]}
+              title={SHARE_MODE_LABELS[m]}
+              className={mode === m ? "is-active" : ""}
+              onClick={() => setMode(m)}
+            />
           ))}
         </div>
 
-        <div className="share-toolbar">
-          <button
-            className="wl-btn wl-btn-ghost"
-            type="button"
-            onClick={() => stickerRef.current?.click()}
-          >
-            Upload sticker
-          </button>
-          <button
-            className="wl-btn wl-btn-ghost"
-            type="button"
-            onClick={() => photoRearRef.current?.click()}
-          >
-            Rear camera
-          </button>
-          <button
-            className="wl-btn wl-btn-ghost"
-            type="button"
-            onClick={() => photoUserRef.current?.click()}
-          >
-            Selfie
-          </button>
-          {photo && (
-            <button className="wl-btn wl-btn-ghost" type="button" onClick={removePhoto}>
-              Remove photo
-            </button>
-          )}
-          {sticker && (
-            <button className="wl-btn wl-btn-ghost" type="button" onClick={removeSticker}>
-              Remove sticker
-            </button>
-          )}
-          {route && selectedWalk && (
-            <button
-              className={`wl-btn ${routeShown ? "wl-btn-accent" : "wl-btn-ghost"}`}
-              type="button"
-              onClick={() => setRouteOn((current) => !current)}
-            >
-              {routeShown ? "Hide route" : "Show route"}
-            </button>
-          )}
-        </div>
+        {mode === "card" && (
+          <div className="wl-tabs" role="tablist" aria-label="Image size">
+            {(Object.keys(FORMATS) as Format[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={format === key}
+                className={format === key ? "is-active" : ""}
+                onClick={() => setFormat(key)}
+              >
+                {FORMATS[key].label}
+              </button>
+            ))}
+          </div>
+        )}
 
-        {sticker && (
+        {mode !== "full" && (
+          <div className="share-toolbar">
+            {mode === "card" && (
+              <button
+                className="wl-btn wl-btn-ghost"
+                type="button"
+                onClick={() => stickerRef.current?.click()}
+              >
+                Upload sticker
+              </button>
+            )}
+            <button
+              className="wl-btn wl-btn-ghost"
+              type="button"
+              onClick={() => photoRearRef.current?.click()}
+            >
+              Rear camera
+            </button>
+            <button
+              className="wl-btn wl-btn-ghost"
+              type="button"
+              onClick={() => photoUserRef.current?.click()}
+            >
+              Selfie
+            </button>
+            <button
+              className="wl-btn wl-btn-ghost"
+              type="button"
+              onClick={() => photoUploadRef.current?.click()}
+            >
+              Upload photo
+            </button>
+            {photo && (
+              <button className="wl-btn wl-btn-ghost" type="button" onClick={removePhoto}>
+                Remove photo
+              </button>
+            )}
+            {mode === "card" && sticker && (
+              <button className="wl-btn wl-btn-ghost" type="button" onClick={removeSticker}>
+                Remove sticker
+              </button>
+            )}
+            {route && selectedWalk && (
+              <button
+                className={`wl-btn ${routeShown ? "wl-btn-accent" : "wl-btn-ghost"}`}
+                type="button"
+                onClick={() => setRouteOn((current) => !current)}
+              >
+                {routeShown ? "Hide route" : "Show route"}
+              </button>
+            )}
+          </div>
+        )}
+
+        {mode === "full" && (
+          <div className="share-toolbar">
+            <button
+              className="wl-btn wl-btn-ghost"
+              type="button"
+              onClick={() => photoRearRef.current?.click()}
+            >
+              Rear camera
+            </button>
+            <button
+              className="wl-btn wl-btn-ghost"
+              type="button"
+              onClick={() => photoUserRef.current?.click()}
+            >
+              Selfie
+            </button>
+            <button
+              className="wl-btn wl-btn-ghost"
+              type="button"
+              onClick={() => photoUploadRef.current?.click()}
+            >
+              Upload photo
+            </button>
+            {photo && (
+              <button className="wl-btn wl-btn-ghost" type="button" onClick={removePhoto}>
+                Remove photo
+              </button>
+            )}
+          </div>
+        )}
+
+        {mode === "card" && sticker && (
           <div className="share-row">
             <span className="wl-kicker">Sticker size</span>
             <input
@@ -407,8 +659,9 @@ export function ShareSheet({
         </div>
 
         <p className="share-hint">
-          Sticker and photo stay in this browser — nothing is uploaded. The route, when shown,
-          becomes a subtle gray watermark behind the card. Drag the sticker to move it.
+          Swipe the preview sideways for other layouts — card, full card, or minimal. Photos,
+          stickers, and camera shots stay in this browser — nothing is uploaded. Drag the sticker
+          to move it.
         </p>
 
         <input
@@ -416,7 +669,10 @@ export function ShareSheet({
           type="file"
           accept="image/png,image/webp,image/jpeg"
           className="share-file"
-          onChange={(event) => loadFile(event.target.files?.[0], "sticker")}
+          onChange={(event) => {
+            loadFile(event.target.files?.[0], "sticker");
+            event.target.value = ""; // allow re-picking the same file
+          }}
         />
         <input
           ref={photoRearRef}
@@ -424,7 +680,10 @@ export function ShareSheet({
           accept="image/*"
           capture="environment"
           className="share-file"
-          onChange={(event) => loadFile(event.target.files?.[0], "photo")}
+          onChange={(event) => {
+            loadFile(event.target.files?.[0], "photo");
+            event.target.value = ""; // allow re-picking the same file
+          }}
         />
         <input
           ref={photoUserRef}
@@ -432,7 +691,20 @@ export function ShareSheet({
           accept="image/*"
           capture="user"
           className="share-file"
-          onChange={(event) => loadFile(event.target.files?.[0], "photo")}
+          onChange={(event) => {
+            loadFile(event.target.files?.[0], "photo");
+            event.target.value = ""; // allow re-picking the same file
+          }}
+        />
+        <input
+          ref={photoUploadRef}
+          type="file"
+          accept="image/png,image/webp,image/jpeg"
+          className="share-file"
+          onChange={(event) => {
+            loadFile(event.target.files?.[0], "photo");
+            event.target.value = ""; // allow re-picking the same file
+          }}
         />
       </div>
     </div>
