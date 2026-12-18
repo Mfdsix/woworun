@@ -2240,6 +2240,33 @@ input.pin-slot.is-filled {
   touch-action: none;
 }
 
+.share-stage {
+  touch-action: pan-y;
+  will-change: transform;
+}
+
+.share-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.share-dots button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #34343a;
+  cursor: pointer;
+  transition: width 0.15s ease, background-color 0.15s ease;
+}
+
+.share-dots button.is-active {
+  width: 20px;
+  background: #fc4c02;
+}
+
 .share-toolbar {
   display: flex;
   flex-wrap: wrap;
