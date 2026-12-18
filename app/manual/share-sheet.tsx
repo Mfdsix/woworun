@@ -52,6 +52,7 @@ export function ShareSheet({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const photoRearRef = useRef<HTMLInputElement>(null);
   const photoUserRef = useRef<HTMLInputElement>(null);
+  const photoUploadRef = useRef<HTMLInputElement>(null);
   const stickerRef = useRef<HTMLInputElement>(null);
   const dragRef = useRef<DragTarget | null>(null);
 
@@ -345,6 +346,13 @@ export function ShareSheet({
           >
             Selfie
           </button>
+          <button
+            className="wl-btn wl-btn-ghost"
+            type="button"
+            onClick={() => photoUploadRef.current?.click()}
+          >
+            Upload photo
+          </button>
           {photo && (
             <button className="wl-btn wl-btn-ghost" type="button" onClick={removePhoto}>
               Remove photo
@@ -403,8 +411,8 @@ export function ShareSheet({
         </div>
 
         <p className="share-hint">
-          Sticker and photo stay in this browser — nothing is uploaded. The route, when shown,
-          becomes a subtle gray watermark behind the card. Drag the sticker to move it.
+          Photos, stickers, and camera shots stay in this browser — nothing is uploaded. The route,
+          when shown, becomes a subtle gray watermark behind the card. Drag the sticker to move it.
         </p>
 
         <input
@@ -412,7 +420,10 @@ export function ShareSheet({
           type="file"
           accept="image/png,image/webp,image/jpeg"
           className="share-file"
-          onChange={(event) => loadFile(event.target.files?.[0], "sticker")}
+          onChange={(event) => {
+            loadFile(event.target.files?.[0], "sticker");
+            event.target.value = ""; // allow re-picking the same file
+          }}
         />
         <input
           ref={photoRearRef}
@@ -420,7 +431,10 @@ export function ShareSheet({
           accept="image/*"
           capture="environment"
           className="share-file"
-          onChange={(event) => loadFile(event.target.files?.[0], "photo")}
+          onChange={(event) => {
+            loadFile(event.target.files?.[0], "photo");
+            event.target.value = ""; // allow re-picking the same file
+          }}
         />
         <input
           ref={photoUserRef}
@@ -428,7 +442,20 @@ export function ShareSheet({
           accept="image/*"
           capture="user"
           className="share-file"
-          onChange={(event) => loadFile(event.target.files?.[0], "photo")}
+          onChange={(event) => {
+            loadFile(event.target.files?.[0], "photo");
+            event.target.value = ""; // allow re-picking the same file
+          }}
+        />
+        <input
+          ref={photoUploadRef}
+          type="file"
+          accept="image/png,image/webp,image/jpeg"
+          className="share-file"
+          onChange={(event) => {
+            loadFile(event.target.files?.[0], "photo");
+            event.target.value = ""; // allow re-picking the same file
+          }}
         />
       </div>
     </div>
