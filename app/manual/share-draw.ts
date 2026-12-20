@@ -1,4 +1,5 @@
 import type { DashboardData, WalkSession } from "@/lib/strava/types";
+import type { Medal } from "./medals";
 import type { RoutePoint } from "./route-map";
 
 export type ShareFormat = "4:5" | "9:16";
@@ -11,8 +12,6 @@ export const SHARE_SIZES: Record<ShareFormat, { width: number; height: number }>
 export type ShareMode = "card" | "full" | "minimal";
 
 export const SHARE_MODE_ORDER: ShareMode[] = ["card", "full", "minimal"];
-
-const FULL_SIZE = { width: 1080, height: 1620 };
 
 export type ShareStickerLayer = {
   img: HTMLImageElement;
@@ -35,14 +34,14 @@ export type ShareDrawOptions = {
   sticker: ShareStickerLayer | null;
   fonts: ShareFonts;
   route: RoutePoint[] | null;
+  medals: Medal[];
 };
 
 export function shareCanvasSize(
   format: ShareFormat,
-  mode: ShareMode = "card",
+  _mode: ShareMode = "card",
 ): { width: number; height: number } {
-  if (mode === "full") return FULL_SIZE;
-  if (mode === "minimal") return SHARE_SIZES["9:16"];
+  // Every layout honours the chosen ratio — only the content differs.
   return SHARE_SIZES[format];
 }
 
@@ -51,10 +50,11 @@ export function shareFileName(
   format: ShareFormat,
   mode: ShareMode = "card",
 ): string {
-  if (mode === "full") return `walk-log-${dateISO.slice(0, 10)}-full.png`;
-  if (mode === "minimal") return `walk-log-${dateISO.slice(0, 10)}-story-minimal.png`;
   const ratio = format === "9:16" ? "story" : "post";
-  return `walk-log-${dateISO.slice(0, 10)}-${ratio}.png`;
+  const date = dateISO.slice(0, 10);
+  if (mode === "full") return `walk-log-${date}-${ratio}-full.png`;
+  if (mode === "minimal") return `walk-log-${date}-${ratio}-minimal.png`;
+  return `walk-log-${date}-${ratio}.png`;
 }
 
 export function clampRange(value: number, min: number, max: number): number {
@@ -162,6 +162,59 @@ function projectRoute(
   }));
 }
 
+/**
+ * Row of translucent medal pills (icon + label, e.g. "🏆 Longest run").
+ * Left-anchored at anchorX, or centered on it when align is "center".
+ * Shrinks the text until the whole row fits maxWidth.
+ */
+function drawMedalPills(
+  ctx: CanvasRenderingContext2D,
+  medals: Medal[],
+  anchorX: number,
+  y: number,
+  options: {
+    family: string;
+    size: number;
+    pillHeight: number;
+    maxWidth: number;
+    align?: "left" | "center";
+  },
+): void {
+  if (medals.length === 0) return;
+
+  const gap = 16;
+  const padX = 24;
+  let size = options.size;
+  let widths: number[] = [];
+  let total = 0;
+  for (;;) {
+    ctx.font = `700 ${size}px ${options.family}`;
+    widths = medals.map((medal) => Math.ceil(ctx.measureText(`${medal.icon} ${medal.label}`).width));
+    total =
+      widths.reduce((sum, w) => sum + w, 0) + padX * 2 * medals.length + gap * (medals.length - 1);
+    if (total <= options.maxWidth || size <= 18) break;
+    size -= 2;
+  }
+
+  let x = options.align === "center" ? anchorX - total / 2 : anchorX;
+  for (let i = 0; i < medals.length; i++) {
+    const pillWidth = widths[i] + padX * 2;
+    ctx.fillStyle = "rgba(252,76,2,0.16)";
+    roundRect(ctx, x, y, pillWidth, options.pillHeight, options.pillHeight / 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(252,76,2,0.45)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    drawText(ctx, `${medals[i].icon} ${medals[i].label}`, x + padX, y + options.pillHeight / 2 + size * 0.36, {
+      size,
+      weight: 700,
+      family: options.family,
+      color: TEXT,
+    });
+    x += pillWidth + gap;
+  }
+}
+
 function drawRouteWatermark(
   ctx: CanvasRenderingContext2D,
   points: RoutePoint[],
@@ -207,7 +260,7 @@ export function drawShareImage(
   ctx: CanvasRenderingContext2D,
   options: ShareDrawOptions,
 ): void {
-  const { width, height, data, selectedWalk, selectedPoints, photo, sticker, fonts, route } =
+  const { width, height, data, selectedWalk, selectedPoints, photo, sticker, fonts, route, medals } =
     options;
   const sans = fonts.sans;
   const mono = fonts.mono;
@@ -295,6 +348,14 @@ export function drawShareImage(
     family: mono,
     color: photo ? "#e4e4e7" : MUTED,
     align: "right",
+  });
+
+  // Medal chips right under the kicker row (activity medals only).
+  drawMedalPills(ctx, medals, cardX + p, cardY + 98, {
+    family: mono,
+    size: 28,
+    pillHeight: 40,
+    maxWidth: cardW - 2 * p,
   });
 
   const numberSize = 150;
@@ -406,6 +467,7 @@ export type FullCardDrawOptions = {
   /** optional custom photo — drawn blurred behind the card (glass style) */
   photo: HTMLImageElement | null;
   fonts: ShareFonts;
+  medals: Medal[];
 };
 
 /** Mode "full": a faithful replica of the wl-hero card shown on the page. */
@@ -413,7 +475,7 @@ export function drawFullCardShare(
   ctx: CanvasRenderingContext2D,
   options: FullCardDrawOptions,
 ): void {
-  const { width, height, data, selectedWalk, selectedPoints, photo, fonts } = options;
+  const { width, height, data, selectedWalk, selectedPoints, photo, fonts, medals } = options;
   const sans = fonts.sans;
   const mono = fonts.mono;
   const isWalk = Boolean(selectedWalk);
@@ -555,6 +617,14 @@ export function drawFullCardShare(
     });
   });
 
+  // Medal chips between the stat trio and the footer brand.
+  drawMedalPills(ctx, medals, cardX + p, cardY + cardH * 0.8, {
+    family: mono,
+    size: 30,
+    pillHeight: 56,
+    maxWidth: cardW - 2 * p,
+  });
+
   // Footer brand.
   drawText(ctx, "walk log · manual", cardX + p, cardY + cardH - 56, {
     size: 24,
@@ -572,6 +642,7 @@ export type MinimalDrawOptions = {
   photo: HTMLImageElement | null;
   route: RoutePoint[] | null;
   fonts: ShareFonts;
+  medals: Medal[];
 };
 
 /** Mode "minimal": custom image full-bleed + GPX route centered as the accent. */
@@ -579,7 +650,7 @@ export function drawMinimalShare(
   ctx: CanvasRenderingContext2D,
   options: MinimalDrawOptions,
 ): void {
-  const { width, height, photo, route, fonts } = options;
+  const { width, height, photo, route, fonts, medals } = options;
 
   ctx.save();
   ctx.clearRect(0, 0, width, height);
@@ -630,6 +701,15 @@ export function drawMinimalShare(
     ctx.fill();
     ctx.restore();
   }
+
+  // Medal chips centered just above the brand.
+  drawMedalPills(ctx, medals, width / 2, height - 148, {
+    family: fonts.mono,
+    size: 28,
+    pillHeight: 44,
+    maxWidth: width - 96,
+    align: "center",
+  });
 
   // Small brand under the center.
   drawText(ctx, "WALK LOG", width / 2, height - 72, {

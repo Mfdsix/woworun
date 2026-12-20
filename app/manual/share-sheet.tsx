@@ -16,6 +16,7 @@ import {
   type ShareStickerLayer,
 } from "./share-draw";
 import type { RoutePoint } from "./route-map";
+import type { Medal } from "./medals";
 import type { DashboardData, WalkSession } from "@/lib/strava/types";
 
 type Format = "4:5" | "9:16";
@@ -44,12 +45,14 @@ export function ShareSheet({
   selectedWalk,
   selectedPoints,
   route,
+  medals,
   onClose,
 }: {
   data: DashboardData;
   selectedWalk: WalkSession | null;
   selectedPoints: number;
   route: RoutePoint[] | null;
+  medals: Medal[];
   onClose: () => void;
 }) {
   const [format, setFormat] = useState<Format>("4:5");
@@ -143,6 +146,7 @@ export function ShareSheet({
         selectedPoints,
         photo: photo?.img ?? null,
         fonts,
+        medals,
       });
     } else if (mode === "minimal") {
       drawMinimalShare(ctx, {
@@ -151,6 +155,7 @@ export function ShareSheet({
         photo: photo?.img ?? null,
         route: routeShown ? route : null,
         fonts,
+        medals,
       });
     } else {
       drawShareImage(ctx, {
@@ -165,12 +170,14 @@ export function ShareSheet({
           : null,
         fonts,
         route: routeShown ? route : null,
+        medals,
       });
     }
   }, [
     data,
     format,
     fontsReady,
+    medals,
     mode,
     photo,
     route,
@@ -520,22 +527,20 @@ export function ShareSheet({
           ))}
         </div>
 
-        {mode === "card" && (
-          <div className="wl-tabs" role="tablist" aria-label="Image size">
-            {(Object.keys(FORMATS) as Format[]).map((key) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={format === key}
-                className={format === key ? "is-active" : ""}
-                onClick={() => setFormat(key)}
-              >
-                {FORMATS[key].label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="wl-tabs" role="tablist" aria-label="Image size">
+          {(Object.keys(FORMATS) as Format[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={format === key}
+              className={format === key ? "is-active" : ""}
+              onClick={() => setFormat(key)}
+            >
+              {FORMATS[key].label}
+            </button>
+          ))}
+        </div>
 
         {mode !== "full" && (
           <div className="share-toolbar">
