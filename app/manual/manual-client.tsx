@@ -1411,6 +1411,7 @@ export function ManualClient({
           selectedWalk={selected}
           selectedPoints={selectedPoints}
           route={selectedRoute}
+          medals={selectedMedals}
           onClose={() => setShareOpen(false)}
         />
       )}
