@@ -1116,56 +1116,51 @@ button {
 
 .report-list {
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 10px;
   padding: 2px;
   scrollbar-width: thin;
 }
 
-.report-row {
+/* Plain tile: just the mini route + distance + date */
+.report-cell {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.02);
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  min-width: 0;
 }
 
-.report-row:disabled {
+.report-cell:disabled {
   cursor: default;
-  opacity: 0.75;
+  opacity: 0.65;
 }
 
-.report-row:not(:disabled):hover {
+.report-cell:not(:disabled):hover .report-mini {
   border-color: rgba(252, 76, 2, 0.45);
-  background: rgba(252, 76, 2, 0.05);
-}
-
-.report-row:not(:disabled):hover .report-chevron {
-  color: var(--wl-accent);
 }
 
 .report-mini {
-  width: 64px;
-  height: 64px;
-  flex: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 1 / 1;
   padding: 4px;
   border-radius: 12px;
   background: #0f0f12;
   border: 1px solid var(--line);
   box-sizing: border-box;
+  transition: border-color 0.15s ease;
 }
 
 .report-mini-empty {
-  width: 64px;
-  height: 64px;
-  flex: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 1 / 1;
   display: grid;
   place-items: center;
   padding: 6px;
@@ -1178,56 +1173,31 @@ button {
   text-align: center;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  box-sizing: border-box;
 }
 
-.report-info {
+.report-caption {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
-  flex: 1;
+  padding-left: 2px;
 }
 
-.report-name {
+.report-km {
+  font-size: 12px;
   font-weight: 700;
-  font-size: 14px;
-  color: var(--text, #f4f4f5);
+  color: var(--wl-accent);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .report-date {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.report-stats {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--wl-accent);
-  font-variant-numeric: tabular-nums;
-}
-
-.report-chevron {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-  color: #5c5c62;
-}
-
-@media (max-width: 520px) {
-  .report-dialog {
-    padding: 16px;
-    max-height: 92dvh;
-  }
-
-  .report-mini,
-  .report-mini-empty {
-    width: 52px;
-    height: 52px;
-  }
 }
 
 /* ---------- PWA update prompt ---------- */
@@ -4665,6 +4635,11 @@ input.pin-slot.is-filled {
 
 .l7-grid.is-month .l7-rest {
   max-width: 26px;
+}
+
+/* No bar-rise replay when folding/unfolding between week and month */
+.l7-grid.no-rise .l7-bar {
+  animation: none;
 }
 
 /* Distance breakdown (monthly view) */

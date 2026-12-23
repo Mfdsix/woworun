@@ -221,6 +221,24 @@ function Last7Chart({
   const scrollRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; moved: boolean } | null>(null);
   const suppressClickRef = useRef(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(false);
+  // Bars only rise on the very first render — mode switches stay still.
+  const [rise, setRise] = useState(true);
+
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
+    setRise(false);
+    const timer = window.setTimeout(() => setRise(true), 600);
+    return () => window.clearTimeout(timer);
+  }, [expanded]);
+
+  useEffect(() => () => {
+    if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+  }, []);
 
   const isCurrentMonth = monthKey(anchorDate) === monthKey(today);
   const monthStart = `${monthKey(anchorDate)}-01`;
@@ -270,18 +288,36 @@ function Last7Chart({
     if (el) el.scrollLeft = el.scrollWidth;
   }, [expanded, monthStart, monthEnd]);
 
-  // "Force scroll left": a decisive left drag on the plot expands the chart
-  // to the per-date month view; a right drag at the left edge folds it back.
+  // Mode switch gestures: long-press anywhere on the plot, or a decisive
+  // left scroll (expand) / right scroll at the left edge (collapse).
   function onPlotPointerDown(event: React.PointerEvent) {
     dragRef.current = { startX: event.clientX, moved: false };
+    clearHold();
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      dragRef.current = null;
+      suppressClickRef.current = true;
+      setExpanded((current) => !current);
+    }, 450);
+  }
+
+  function clearHold() {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
   }
 
   function onPlotPointerMove(event: React.PointerEvent) {
     const drag = dragRef.current;
     if (!drag) return;
     const dx = event.clientX - drag.startX;
-    if (Math.abs(dx) > 12) drag.moved = true;
+    if (Math.abs(dx) > 12) {
+      drag.moved = true;
+      clearHold();
+    }
     if (!expanded && dx < -48) {
+      clearHold();
       dragRef.current = null;
       suppressClickRef.current = true;
       setExpanded(true);
@@ -293,6 +329,7 @@ function Last7Chart({
       scrollRef.current &&
       scrollRef.current.scrollLeft <= 0
     ) {
+      clearHold();
       dragRef.current = null;
       suppressClickRef.current = true;
       setExpanded(false);
@@ -300,6 +337,7 @@ function Last7Chart({
   }
 
   function onPlotPointerUp() {
+    clearHold();
     dragRef.current = null;
   }
 
@@ -342,14 +380,14 @@ function Last7Chart({
         )}
         {expanded ? (
           <div className="l7-scroll" ref={scrollRef}>
-            <div className="l7-grid is-month">
+            <div className={`l7-grid is-month${rise ? "" : " no-rise"}`}>
               {days.map((day) => (
                 <ChartColumn key={day.date} day={day} maxKm={maxKm} slot={SLOT} onSelectDate={onSelectDate} />
               ))}
             </div>
           </div>
         ) : (
-          <div className="l7-grid">
+          <div className={`l7-grid${rise ? "" : " no-rise"}`}>
             {days.map((day, index) => (
               <ChartColumn
                 key={day.date}

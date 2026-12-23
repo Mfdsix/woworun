@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatDuration, formatKm, formatPace, formatShortDate } from "@/lib/format";
+import { formatKm, formatShortDate } from "@/lib/format";
 import type { WalkSession } from "@/lib/strava/types";
 import { projectPoints, RouteExplorer, type RoutePoint } from "./route-map";
 
@@ -121,12 +121,11 @@ export function MonthRouteReport({
         <div className="report-list">
           {walks.map((walk) => {
             const route = routes[walk.id];
-            const pace = walk.movingTimeS / (walk.distanceM / 1000);
             return (
               <button
                 key={walk.id}
                 type="button"
-                className="report-row"
+                className="report-cell"
                 disabled={!route}
                 title={route ? "Open interactive route" : route === undefined ? "Loading route…" : "No GPX attached"}
                 onClick={() => route && setExplorerId(walk.id)}
@@ -135,33 +134,13 @@ export function MonthRouteReport({
                   <MiniRoute points={route} />
                 ) : (
                   <span className="report-mini-empty">
-                    {route === undefined ? "Loading…" : "No GPX"}
+                    {route === undefined ? "…" : "No GPX"}
                   </span>
                 )}
-                <span className="report-info">
-                  <span className="report-name">{walk.name}</span>
-                  <span className="report-date">
-                    {formatShortDate(walk.startLocal)} · {walk.startLocal.slice(11, 16)}
-                  </span>
-                  <span className="report-stats">
-                    {formatKm(walk.distanceM)} km · {formatDuration(walk.movingTimeS)} ·{" "}
-                    {formatPace(pace)}/km
-                  </span>
+                <span className="report-caption">
+                  <span className="report-km">{formatKm(walk.distanceM)} km</span>
+                  <span className="report-date">{formatShortDate(walk.startLocal)}</span>
                 </span>
-                {route && (
-                  <svg
-                    className="report-chevron"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m9 18 6-6-6-6" />
-                  </svg>
-                )}
               </button>
             );
           })}
