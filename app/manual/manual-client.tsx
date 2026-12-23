@@ -29,9 +29,12 @@ import { BottomNav } from "./bottom-nav";
 import { medalMap } from "./medals";
 import {
   addMonths,
+  endOfMonth,
   filterWalksByRange,
+  monthLabel,
   type CalendarView,
 } from "./calendar-utils";
+import { MonthRouteReport } from "./month-route-report";
 import { ShareSheet } from "./share-sheet";
 
 const SAMPLE = `16 Nov 2026
@@ -144,6 +147,25 @@ function RouteIcon() {
   );
 }
 
+function ReportIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z" />
+      <path d="M14 2v5h5" />
+      <path d="M8 16c1.6-2.2 4.4 2.2 6-1.4" />
+      <circle cx="8.5" cy="10.5" r="1" />
+    </svg>
+  );
+}
+
 function StatCard({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="wl-stat">
@@ -157,33 +179,79 @@ function paceSecPerKm(walk: WalkSession): number {
   return walk.movingTimeS / (walk.distanceM / 1000);
 }
 
+type ChartDay = {
+  date: string;
+  meters: number;
+  seconds: number;
+  label: string;
+  isToday: boolean;
+};
+
+function paceOf(seconds: number, meters: number): string {
+  return meters > 0 ? formatPace(seconds / (meters / 1000)) : "";
+}
+
+function chartDay(
+  date: string,
+  walks: WalkSession[],
+  label: string,
+): ChartDay {
+  const dayWalks = walks.filter((walk) => walk.startLocal.slice(0, 10) === date);
+  return {
+    date,
+    meters: dayWalks.reduce((sum, walk) => sum + walk.distanceM, 0),
+    seconds: dayWalks.reduce((sum, walk) => sum + walk.movingTimeS, 0),
+    label,
+    isToday: date === jakartaToday(),
+  };
+}
+
 function Last7Chart({
   walks,
+  anchorDate,
   onSelectDate,
 }: {
   walks: WalkSession[];
+  /** month shown by the hero — the expanded view spans this month */
+  anchorDate: string;
   onSelectDate: (date: string) => void;
 }) {
   const today = jakartaToday();
-  const days = [];
-  for (let i = 6; i >= 0; i -= 1) {
-    const date = addDays(today, -i);
-    const dayWalks = walks.filter((walk) => walk.startLocal.slice(0, 10) === date);
-    const meters = dayWalks.reduce((sum, walk) => sum + walk.distanceM, 0);
-    const seconds = dayWalks.reduce((sum, walk) => sum + walk.movingTimeS, 0);
-    const weekday = new Date(
-      Number(date.slice(0, 4)),
-      Number(date.slice(5, 7)) - 1,
-      Number(date.slice(8, 10)),
-    ).getDay();
-    days.push({
-      date,
-      meters,
-      seconds,
-      label: "SMTWTFS"[weekday],
-      isToday: i === 0,
-    });
-  }
+  const [expanded, setExpanded] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startX: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  const isCurrentMonth = monthKey(anchorDate) === monthKey(today);
+  const monthStart = `${monthKey(anchorDate)}-01`;
+  const monthEnd = isCurrentMonth ? today : endOfMonth(anchorDate);
+
+  // Default: rolling last 7 days ending today.
+  const weekDays = useMemo(() => {
+    const days: ChartDay[] = [];
+    for (let i = 6; i >= 0; i -= 1) {
+      const date = addDays(today, -i);
+      const weekday = new Date(
+        Number(date.slice(0, 4)),
+        Number(date.slice(5, 7)) - 1,
+        Number(date.slice(8, 10)),
+      ).getDay();
+      days.push(chartDay(date, walks, "SMTWTFS"[weekday]));
+    }
+    return days;
+  }, [walks, today]);
+
+  // Expanded: one slot per date, from the 1st to today (or the month's end
+  // when browsing a past month).
+  const monthDays = useMemo(() => {
+    const days: ChartDay[] = [];
+    for (let date = monthStart; date <= monthEnd; date = addDays(date, 1)) {
+      days.push(chartDay(date, walks, String(Number(date.slice(8, 10)))));
+    }
+    return days;
+  }, [walks, monthStart, monthEnd]);
+
+  const days = expanded ? monthDays : weekDays;
 
   const walked = days.filter((day) => day.meters > 0);
   const avg = walked.length
@@ -195,72 +263,161 @@ function Last7Chart({
   const avgPx = Math.round((avg / 1000 / maxKm) * SLOT);
   const avgBottom = 12 + avgPx;
 
+  // Land on today when the month view opens.
+  useEffect(() => {
+    if (!expanded) return;
+    const el = scrollRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [expanded, monthStart, monthEnd]);
+
+  // "Force scroll left": a decisive left drag on the plot expands the chart
+  // to the per-date month view; a right drag at the left edge folds it back.
+  function onPlotPointerDown(event: React.PointerEvent) {
+    dragRef.current = { startX: event.clientX, moved: false };
+  }
+
+  function onPlotPointerMove(event: React.PointerEvent) {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = event.clientX - drag.startX;
+    if (Math.abs(dx) > 12) drag.moved = true;
+    if (!expanded && dx < -48) {
+      dragRef.current = null;
+      suppressClickRef.current = true;
+      setExpanded(true);
+      return;
+    }
+    if (
+      expanded &&
+      dx > 48 &&
+      scrollRef.current &&
+      scrollRef.current.scrollLeft <= 0
+    ) {
+      dragRef.current = null;
+      suppressClickRef.current = true;
+      setExpanded(false);
+    }
+  }
+
+  function onPlotPointerUp() {
+    dragRef.current = null;
+  }
+
+  function onPlotClickCapture(event: React.MouseEvent) {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }
+
   return (
     <div className="l7">
       <div className="l7-head">
         <div className="l7-head-left">
-          <span className="l7-title">Last 7 Days</span>
+          <span className="l7-title">{expanded ? monthLabel(anchorDate) : "Last 7 Days"}</span>
+          <button
+            className="l7-toggle"
+            type="button"
+            onClick={() => setExpanded((current) => !current)}
+          >
+            {expanded ? "Last 7 days" : "Full month"}
+          </button>
         </div>
         <span className="l7-badge">
-          {walked.length}/7 active · avg {formatKm(avg)} km
+          {walked.length}/{days.length} active · avg {formatKm(avg)} km
         </span>
       </div>
-      <div className="l7-plot">
+      <div
+        className={`l7-plot${expanded ? " is-month" : ""}`}
+        onPointerDown={onPlotPointerDown}
+        onPointerMove={onPlotPointerMove}
+        onPointerUp={onPlotPointerUp}
+        onPointerCancel={onPlotPointerUp}
+        onClickCapture={onPlotClickCapture}
+      >
         {avg > 0 && (
           <div className="l7-avg-line" style={{ bottom: `${avgBottom}px` }}>
             <span className="l7-avg-tag">avg {formatKm(avg)}</span>
           </div>
         )}
-        <div className="l7-grid">
-          {days.map((day, index) => {
-            const km = day.meters / 1000;
-            const height = day.meters > 0 ? Math.max(18, Math.round((km / maxKm) * SLOT)) : 0;
-            const pace = day.meters > 0
-              ? formatPace(day.seconds / (day.meters / 1000))
-              : "";
-            return (
-              <div className="l7-col" key={day.date}>
-                <div className="l7-slot">
-                  {day.meters > 0 ? (
-                    <>
-                      <span className="l7-val">{formatKm(day.meters)}</span>
-                      <button
-                        type="button"
-                        className="l7-bar"
-                        style={{ height: `${height}px`, animationDelay: `${index * 45}ms` }}
-                        onClick={() => onSelectDate(day.date)}
-                        aria-label={`${formatShortDate(day.date)} · ${formatKm(day.meters)} km`}
-                      >
-                        <span className="l7-tip">
-                          <b>
-                            {formatShortDate(day.date)} · {formatKm(day.meters)} km
-                          </b>
-                          <small>
-                            {formatDuration(day.seconds)} · {pace}/km
-                          </small>
-                        </span>
-                      </button>
-                    </>
-                  ) : (
-                    <span
-                      className="l7-rest"
-                      title={`${formatShortDate(day.date)} · no walk`}
-                    />
-                  )}
-                </div>
-                <div className="l7-day">
-                  {day.isToday ? (
-                    <span className="is-today" title={`Today · ${formatShortDate(day.date)}`}>
-                      {day.label}
-                    </span>
-                  ) : (
-                    <span className={day.meters > 0 ? "is-active" : "is-rest"}>{day.label}</span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        {expanded ? (
+          <div className="l7-scroll" ref={scrollRef}>
+            <div className="l7-grid is-month">
+              {days.map((day) => (
+                <ChartColumn key={day.date} day={day} maxKm={maxKm} slot={SLOT} onSelectDate={onSelectDate} />
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="l7-grid">
+            {days.map((day, index) => (
+              <ChartColumn
+                key={day.date}
+                day={day}
+                maxKm={maxKm}
+                slot={SLOT}
+                delay={index * 45}
+                onSelectDate={onSelectDate}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ChartColumn({
+  day,
+  maxKm,
+  slot,
+  delay = 0,
+  onSelectDate,
+}: {
+  day: ChartDay;
+  maxKm: number;
+  slot: number;
+  delay?: number;
+  onSelectDate: (date: string) => void;
+}) {
+  const km = day.meters / 1000;
+  const height = day.meters > 0 ? Math.max(18, Math.round((km / maxKm) * slot)) : 0;
+  const pace = paceOf(day.seconds, day.meters);
+  return (
+    <div className="l7-col">
+      <div className="l7-slot">
+        {day.meters > 0 ? (
+          <>
+            <span className="l7-val">{formatKm(day.meters)}</span>
+            <button
+              type="button"
+              className="l7-bar"
+              style={{ height: `${height}px`, animationDelay: `${delay}ms` }}
+              onClick={() => onSelectDate(day.date)}
+              aria-label={`${formatShortDate(day.date)} · ${formatKm(day.meters)} km`}
+            >
+              <span className="l7-tip">
+                <b>
+                  {formatShortDate(day.date)} · {formatKm(day.meters)} km
+                </b>
+                <small>
+                  {formatDuration(day.seconds)} · {pace}/km
+                </small>
+              </span>
+            </button>
+          </>
+        ) : (
+          <span className="l7-rest" title={`${formatShortDate(day.date)} · no walk`} />
+        )}
+      </div>
+      <div className="l7-day">
+        {day.isToday ? (
+          <span className="is-today" title={`Today · ${formatShortDate(day.date)}`}>
+            {day.label}
+          </span>
+        ) : (
+          <span className={day.meters > 0 ? "is-active" : "is-rest"}>{day.label}</span>
+        )}
       </div>
     </div>
   );
@@ -288,8 +445,14 @@ export function ManualClient({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => {
+    // Default home: if today has an activity, land on it (the hero shows the
+    // latest walk of the day); otherwise fall back to the month overview.
+    const today = jakartaToday();
+    return walks.some((walk) => walk.startLocal.slice(0, 10) === today) ? today : null;
+  });
   const [shareOpen, setShareOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [calView, setCalView] = useState<CalendarView>("month");
   const [anchorDate, setAnchorDate] = useState(() => jakartaToday());
   const [heroAnchor, setHeroAnchor] = useState(() => jakartaToday());
@@ -1151,6 +1314,15 @@ export function ManualClient({
                     <button
                       className="wl-home"
                       type="button"
+                      aria-label="GPX route report"
+                      title="GPX route report"
+                      onClick={() => setReportOpen(true)}
+                    >
+                      <ReportIcon />
+                    </button>
+                    <button
+                      className="wl-home"
+                      type="button"
                       aria-label="Share image"
                       onClick={() => setShareOpen(true)}
                     >
@@ -1206,6 +1378,7 @@ export function ManualClient({
 
                   <Last7Chart
                     walks={walks}
+                    anchorDate={heroAnchor}
                     onSelectDate={(date) => setSelectedDate(date)}
                   />
 
@@ -1413,6 +1586,16 @@ export function ManualClient({
           route={selectedRoute}
           medals={selectedMedals}
           onClose={() => setShareOpen(false)}
+        />
+      )}
+
+      {reportOpen && !selected && data && (
+        <MonthRouteReport
+          walks={viewedMonthWalks}
+          monthLabel={viewedMonth.label}
+          routes={routes}
+          onFetchRoute={fetchRoute}
+          onClose={() => setReportOpen(false)}
         />
       )}
 
