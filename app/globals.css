@@ -1090,6 +1090,146 @@ button {
   }
 }
 
+/* ---------- Monthly GPX route report ---------- */
+
+.report-dialog {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.report-meta {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.report-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+
+.report-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.report-row:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.report-row:not(:disabled):hover {
+  border-color: rgba(252, 76, 2, 0.45);
+  background: rgba(252, 76, 2, 0.05);
+}
+
+.report-row:not(:disabled):hover .report-chevron {
+  color: var(--wl-accent);
+}
+
+.report-mini {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  padding: 4px;
+  border-radius: 12px;
+  background: #0f0f12;
+  border: 1px solid var(--line);
+  box-sizing: border-box;
+}
+
+.report-mini-empty {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px dashed #2a2a30;
+  background: #0f0f12;
+  color: #5c5c62;
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.report-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.report-name {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text, #f4f4f5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.report-date {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-stats {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--wl-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-chevron {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  color: #5c5c62;
+}
+
+@media (max-width: 520px) {
+  .report-dialog {
+    padding: 16px;
+    max-height: 92dvh;
+  }
+
+  .report-mini,
+  .report-mini-empty {
+    width: 52px;
+    height: 52px;
+  }
+}
+
 /* ---------- PWA update prompt ---------- */
 
 .update-banner {
@@ -4471,6 +4611,60 @@ input.pin-slot.is-filled {
 .l7-hint {
   font-size: 11px;
   color: #6e6e76;
+}
+
+/* Expanded per-date month view of the bar chart */
+.l7-toggle {
+  padding: 3px 10px;
+  border: 1px solid #1e1e22;
+  border-radius: 999px;
+  background: rgba(30, 30, 34, 0.8);
+  color: #a1a1aa;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.l7-toggle:hover {
+  color: var(--wl-accent);
+  border-color: rgba(252, 76, 2, 0.4);
+}
+
+.l7-plot {
+  touch-action: pan-y;
+}
+
+.l7-scroll {
+  position: relative;
+  z-index: 2;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.l7-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.l7-grid.is-month {
+  display: flex;
+  width: max-content;
+  gap: 6px;
+  align-items: end;
+  height: 116px;
+}
+
+.l7-grid.is-month .l7-col {
+  flex: 0 0 44px;
+  width: 44px;
+}
+
+.l7-grid.is-month .l7-bar {
+  max-width: 28px;
+}
+
+.l7-grid.is-month .l7-rest {
+  max-width: 26px;
 }
 
 /* Distance breakdown (monthly view) */
