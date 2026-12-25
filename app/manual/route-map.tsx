@@ -365,7 +365,7 @@ type KmSegment = {
   color: string;
 };
 
-const SPEEDS = [0.2, 0.5, 1, 2, 4] as const;
+const SPEEDS = [1, 2, 5, 0.5] as const;
 const ZOOM_MIN = 0.75;
 const ZOOM_MAX = 2.6;
 
@@ -444,7 +444,7 @@ export function RouteExplorer({
   const [activeKm, setActiveKm] = useState<number | null>(null);
   const [scrub, setScrub] = useState(0); // 0..100 percent of distance
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(0.2);
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const playingRef = useRef(false);
   const swingRef = useRef(0);
@@ -833,75 +833,27 @@ export function RouteExplorer({
         aria-modal={variant === "overlay" ? true : undefined}
       >
         <div className="map-head">
-          <div className="map-head-left">
-            <div className="map-title-block">
-              <div className="map-title-row">
-                <h3 className="map-title">{walk.name}</h3>
-                <span className="wl-badge">{formatShortDate(walk.startLocal)}</span>
-              </div>
-              <div className="map-head-meta">
-                <span className="map-head-km">{formatKm(walk.distanceM)} km</span>
-                <span>·</span>
-                <span>{formatDuration(walk.movingTimeS)}</span>
-                <span>·</span>
-                <span className="map-head-pace">{formatPace(overallPace)}/km</span>
-              </div>
-            </div>
+          <div className="map-title-block">
+            <h3 className="map-title">{walk.name}</h3>
+            <p className="map-head-meta">
+              {formatShortDate(walk.startLocal)} · {formatKm(walk.distanceM)} km ·{" "}
+              {formatDuration(walk.movingTimeS)} ·{" "}
+              <span className="map-head-pace">{formatPace(overallPace)}/km</span>
+            </p>
           </div>
-          <div className="map-head-actions">
-            <div className="cal-switch">
-              <button
-                type="button"
-                className={`cal-switch-tab${!heatmap ? " is-active" : ""}`}
-                onClick={() => setHeatmap(false)}
-              >
-                Solid orange
-              </button>
-              <button
-                type="button"
-                className={`cal-switch-tab${heatmap ? " is-active" : ""}`}
-                onClick={() => setHeatmap(true)}
-              >
-                Pace heatmap
-              </button>
-            </div>
-            <button
-              className={`wl-btn ${is3d ? "wl-btn-accent" : "wl-btn-ghost"}`}
-              type="button"
-              onClick={() => setIs3d((current) => !current)}
-            >
-              {is3d ? "3D: On" : "3D: Off"}
-            </button>
-            <button
-              className={`wl-btn ${pov ? "wl-btn-accent" : "wl-btn-ghost"}`}
-              type="button"
-              onClick={() => {
-                const next = !pov;
-                setPov(next);
-                if (!next) setLookOffset(0);
-              }}
-            >
-              {pov ? "360: On" : "360 view"}
-            </button>
-            <button
-              className="wl-btn wl-btn-ghost"
-              type="button"
-              onClick={() => setGridOn((current) => !current)}
-            >
-              Grid: {gridOn ? "On" : "Off"}
-            </button>
-            <button
-              className={variant === "inline" ? "wl-btn wl-btn-accent" : "wl-btn wl-btn-ghost"}
-              type="button"
-              aria-label="Close route explorer"
-              onClick={() => {
-                stopPlayback();
-                onClose();
-              }}
-            >
-              {variant === "inline" ? "Back to calendar" : "Close"}
-            </button>
-          </div>
+          <button
+            className="map-close"
+            type="button"
+            aria-label="Close route map"
+            onClick={() => {
+              stopPlayback();
+              onClose();
+            }}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
 
         <div
@@ -956,6 +908,7 @@ export function RouteExplorer({
             dragRef.current = null;
           }}
         >
+          <div className="map-ambient" />
           <div className={`map-plane ${pov ? "is-plain is-pov" : gridOn ? "is-grid" : "is-plain"}${is3d && !pov ? " is-3d" : ""}`}>
           <svg viewBox={`0 0 ${VIEW} ${VIEW}`} preserveAspectRatio="xMidYMid meet">
             <defs>
@@ -963,6 +916,12 @@ export function RouteExplorer({
                 <stop offset="0%" stopColor="rgba(255,255,255,0.07)" />
                 <stop offset="100%" stopColor="rgba(255,255,255,0)" />
               </radialGradient>
+              <pattern id="checkerFinish" width="4" height="4" patternUnits="userSpaceOnUse">
+                <rect width="2" height="2" fill="#f5f5f7" />
+                <rect x="2" width="2" height="2" fill="#ef4444" />
+                <rect y="2" width="2" height="2" fill="#ef4444" />
+                <rect x="2" y="2" width="2" height="2" fill="#f5f5f7" />
+              </pattern>
             </defs>
             {pov && ground ? (
               <g>
@@ -1081,12 +1040,20 @@ export function RouteExplorer({
                 })}
 
                 {ground.startP && (
-                  <circle
-                    cx={ground.startP.sx}
-                    cy={ground.startP.sy}
-                    r={Math.max(6, Math.min(26, 420 / ground.startP.f))}
-                    className="map-start-dot"
-                  />
+                  <>
+                    <circle
+                      cx={ground.startP.sx}
+                      cy={ground.startP.sy}
+                      r={Math.max(6, Math.min(26, 420 / ground.startP.f)) * 2}
+                      className="map-start-pulse"
+                    />
+                    <circle
+                      cx={ground.startP.sx}
+                      cy={ground.startP.sy}
+                      r={Math.max(6, Math.min(26, 420 / ground.startP.f))}
+                      className="map-start-dot"
+                    />
+                  </>
                 )}
                 {ground.endP && (
                   <circle
@@ -1139,6 +1106,7 @@ export function RouteExplorer({
             ) : (
             <g transform={worldTransform}>
               <path d={basePath} className="route-base-hidden" />
+              <path d={basePath} className="route-underglow" />
 
 
               {heatmap ? (
@@ -1192,14 +1160,29 @@ export function RouteExplorer({
                 </g>
               ))}
 
+              <circle
+                cx={projected[0].x}
+                cy={projected[0].y}
+                r={18}
+                className="map-start-pulse"
+              />
               <circle cx={projected[0].x} cy={projected[0].y} r={8} className="map-start-dot" />
               <circle
                 cx={projected[projected.length - 1].x}
                 cy={projected[projected.length - 1].y}
-                r={8}
-                className="map-finish-dot"
+                r={10}
+                fill="#0d0d10"
+                stroke="#f5f5f7"
+                strokeWidth={2.5}
+              />
+              <circle
+                cx={projected[projected.length - 1].x}
+                cy={projected[projected.length - 1].y}
+                r={7}
+                fill="url(#checkerFinish)"
               />
 
+              <circle cx={puck.x} cy={puck.y} r={17} className="map-active-pulse" />
               <circle cx={puck.x} cy={puck.y} r={17} fill={ACCENT} fillOpacity={0.16} />
               <RouteWalker
                 x={puck.x}
@@ -1213,56 +1196,34 @@ export function RouteExplorer({
           </svg>
           </div>
 
-          <div className="map-inspector">
-            <div className="map-inspector-label">
-              <span className="map-inspector-dot" />
-              {activeSeg ? `Split · Kilometer ${activeSeg.km}` : scrub > 0 ? "Live playback" : "Route overview"}
-            </div>
-            <div className="map-inspector-grid">
-              <div>
-                <span className="map-inspector-caption">Distance</span>
-                <span className="map-inspector-value">
-                  {coveredKm.toFixed(1)} / {(totalMeters / 1000).toFixed(1)} km
-                </span>
-              </div>
-              <div className="map-inspector-sep" />
-              <div>
-                <span className="map-inspector-caption">Elapsed</span>
-                <span className="map-inspector-value">{formatDuration(Math.round(elapsedS))}</span>
-              </div>
-              <div className="map-inspector-sep" />
-              <div>
-                <span className="map-inspector-caption">Pace</span>
-                <span className="map-inspector-value is-accent">
-                  {formatPace(activeSeg ? activeSeg.paceSecPerKm : overallPace)}/km
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="route-zoom map-zoom">
+          <aside className="map-toolbar">
             {!pov && (
               <>
                 <button
-                  className="route-zoom-btn"
+                  className="map-tool-btn"
                   type="button"
                   aria-label="Zoom in"
                   onClick={() => setZoom((z) => Math.min(ZOOM_MAX, Number((z + 0.25).toFixed(2))))}
                 >
-                  +
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
                 </button>
                 <button
-                  className="route-zoom-btn"
+                  className="map-tool-btn"
                   type="button"
                   aria-label="Zoom out"
                   onClick={() => setZoom((z) => Math.max(ZOOM_MIN, Number((z - 0.25).toFixed(2))))}
                 >
-                  −
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                    <path d="M5 12h14" />
+                  </svg>
                 </button>
+                <div className="map-tool-sep" />
               </>
             )}
             <button
-              className="route-zoom-btn"
+              className="map-tool-btn"
               type="button"
               aria-label={pov ? "Recenter view" : "Reset pan and zoom"}
               onClick={() => {
@@ -1274,16 +1235,53 @@ export function RouteExplorer({
                 setPan({ x: 0, y: 0 });
               }}
             >
-              ⌂
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+              </svg>
             </button>
-          </div>
+            <button
+              className={`map-tool-btn${gridOn ? " is-active" : ""}`}
+              type="button"
+              aria-label="Toggle grid"
+              aria-pressed={gridOn}
+              onClick={() => setGridOn((current) => !current)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+              </svg>
+            </button>
+            <button
+              className={`map-tool-btn${is3d ? " is-active" : ""}`}
+              type="button"
+              aria-label="Toggle 3D tilt"
+              aria-pressed={is3d}
+              onClick={() => setIs3d((current) => !current)}
+            >
+              3D
+            </button>
+            <button
+              className={`map-tool-btn${pov ? " is-active" : ""}`}
+              type="button"
+              aria-label="Toggle 360 walking view"
+              aria-pressed={pov}
+              onClick={() => {
+                const next = !pov;
+                setPov(next);
+                if (!next) setLookOffset(0);
+              }}
+            >
+              360
+            </button>
+          </aside>
 
           <div className="route-legend map-legend">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="route-legend-start" /> Start
+            <span className="map-legend-item">
+              <span className="map-legend-dot is-start" /> Start
             </span>
-            <span className="inline-flex items-gap-1.5 items-center">
-              <i /> Finish
+            <span className="map-legend-item">
+              <span className="map-legend-dot is-finish" /> Finish
             </span>
             {heatmap && (
               <span className="map-legend-heat">
@@ -1301,47 +1299,105 @@ export function RouteExplorer({
           </div>
         </div>
 
-        <div className="map-footer">
-          <button
-            className="wl-btn wl-btn-accent"
-            type="button"
-            onClick={() => {
-              if (playing) {
-                stopPlayback();
-                return;
-              }
-              if (scrub >= 100) {
-                setScrub(0);
-                phaseRef.current = 0;
-                setWalkPhase(0);
-              }
-              playingRef.current = true;
-              startSwing(1);
-              setPlaying(true);
-            }}
-          >
-            {playing ? "Pause" : scrub >= 100 ? "Replay walk" : "Play walk"}
-          </button>
-          <button className="wl-btn wl-btn-ghost route-speed" type="button" onClick={cycleSpeed}>
-            {speed}×
-          </button>
-          <span className="map-slider-label">{(coveredKm).toFixed(1)}</span>
-          <input
-            className="strava-slider"
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(scrub)}
-            onChange={(event) => {
-              stopPlayback();
-              phaseRef.current = (phaseRef.current + 0.6) % (Math.PI * 2);
-              setWalkPhase(phaseRef.current);
-              bumpSwing();
-              setScrub(Number(event.target.value));
-            }}
-            aria-label="Route position"
-          />
-          <span className="map-slider-label">{formatKm(totalMeters)} km</span>
+        <div className="map-dock">
+          <div className="map-mode-switch">
+            <div className="map-mode-switch-inner">
+              <button
+                type="button"
+                className={`map-mode-btn${!heatmap ? " is-active" : ""}`}
+                onClick={() => setHeatmap(false)}
+              >
+                Solid
+              </button>
+              <button
+                type="button"
+                className={`map-mode-btn${heatmap ? " is-active" : ""}`}
+                onClick={() => setHeatmap(true)}
+              >
+                Heatmap
+              </button>
+            </div>
+          </div>
+
+          <div className="map-stats">
+            <div className="map-stat">
+              <span className="map-stat-label">Distance</span>
+              <span className="map-stat-value">
+                {coveredKm.toFixed(1)}
+                <small> / {formatKm(totalMeters)} km</small>
+              </span>
+            </div>
+            <div className="map-stat">
+              <span className="map-stat-label">Elapsed</span>
+              <span className="map-stat-value">{formatElapsed(Math.round(elapsedS))}</span>
+            </div>
+            <div className="map-stat">
+              <span className="map-stat-label">Pace</span>
+              <span className="map-stat-value is-accent">
+                {formatPace(activeSeg ? activeSeg.paceSecPerKm : overallPace)}/km
+              </span>
+            </div>
+          </div>
+
+          <div className="map-playback">
+            <button
+              className="map-play-btn"
+              type="button"
+              aria-label={playing ? "Pause route" : "Play route"}
+              onClick={() => {
+                if (playing) {
+                  stopPlayback();
+                  return;
+                }
+                if (scrub >= 100) {
+                  setScrub(0);
+                  phaseRef.current = 0;
+                  setWalkPhase(0);
+                }
+                playingRef.current = true;
+                startSwing(1);
+                setPlaying(true);
+              }}
+            >
+              {playing ? (
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="6" y="5" width="4" height="14" rx="1" />
+                  <rect x="14" y="5" width="4" height="14" rx="1" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="is-play">
+                  <path d="M8 5.14v14l11-7-11-7z" />
+                </svg>
+              )}
+            </button>
+
+            <div className="map-scrub">
+              <input
+                className="map-scrubber"
+                type="range"
+                min={0}
+                max={Math.max(0.1, Number((totalMeters / 1000).toFixed(2)))}
+                step={0.05}
+                value={Number(coveredKm.toFixed(2))}
+                onChange={(event) => {
+                  stopPlayback();
+                  phaseRef.current = (phaseRef.current + 0.6) % (Math.PI * 2);
+                  setWalkPhase(phaseRef.current);
+                  bumpSwing();
+                  setScrub((Number(event.target.value) / (totalMeters / 1000)) * 100);
+                }}
+                aria-label="Route position in kilometers"
+              />
+              <div className="map-scrub-labels">
+                <span>0.0</span>
+                <span>{formatKm(totalMeters)} km</span>
+              </div>
+            </div>
+
+            <button className="map-speed" type="button" aria-label="Change playback speed" onClick={cycleSpeed}>
+              {speed}×
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1353,4 +1409,15 @@ function formatShortDate(iso: string): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   if (!year || !month || !day) return iso.slice(0, 10);
   return `${day} ${months[month - 1]}`;
+}
+
+/** Clock-style elapsed time for the live stats row: mm:ss (or h:mm:ss). */
+function formatElapsed(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const hours = Math.floor(s / 3600);
+  const minutes = Math.floor((s % 3600) / 60);
+  const seconds = s % 60;
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(seconds).padStart(2, "0");
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }
