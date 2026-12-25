@@ -531,6 +531,8 @@ export function ManualClient({
   routesRef.current = routes;
   const [routeBusy, setRouteBusy] = useState(false);
   const [explorerOpen, setExplorerOpen] = useState(false);
+  // Kilometer selected from the pace chips — reflected on the route maps.
+  const [activeSplitKm, setActiveSplitKm] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [overlayHistory, setOverlayHistory] = useState(false);
@@ -1149,6 +1151,11 @@ export function ManualClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
+  // A new walk resets the km-chip selection.
+  useEffect(() => {
+    setActiveSplitKm(null);
+  }, [selected?.id]);
+
   // The inline map lives in the right column — close it when the day changes.
   useEffect(() => {
     setExplorerOpen(false);
@@ -1297,13 +1304,20 @@ export function ManualClient({
                     <div className="wl-route-block">
                       <RoutePreview
                         points={selectedRoute}
+                        activeKm={activeSplitKm}
                         onExpand={() => setExplorerOpen(true)}
                       />
                     </div>
                   )}
 
                   {selectedRoute ? (
-                    <KmPaceBreakdown points={selectedRoute} />
+                    <KmPaceBreakdown
+                      points={selectedRoute}
+                      activeKm={activeSplitKm}
+                      onSelectKm={(km) =>
+                        setActiveSplitKm((current) => (current === km ? null : km))
+                      }
+                    />
                   ) : (
                     <p className="wl-detail-hint">
                       Tap the paperclip icon to attach a GPX route for this walk.
@@ -1472,6 +1486,7 @@ export function ManualClient({
                 variant="inline"
                 points={selectedRoute}
                 walk={selected}
+                initialActiveKm={activeSplitKm}
                 onClose={() => setExplorerOpen(false)}
               />
             </div>
@@ -1675,6 +1690,7 @@ export function ManualClient({
         <RouteExplorer
           points={selectedRoute}
           walk={selected}
+          initialActiveKm={activeSplitKm}
           onClose={() => setExplorerOpen(false)}
         />
       )}

@@ -2382,6 +2382,18 @@ input.pin-slot.is-filled {
   border: 1px solid #1e1e22;
   border-radius: 14px;
   background: #141417;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.1s ease;
+}
+
+.kmb-chip:active {
+  transform: scale(0.97);
 }
 
 .kmb-km {
@@ -2422,6 +2434,20 @@ input.pin-slot.is-filled {
 
 .kmb-chip.is-slow .kmb-pace {
   color: #ff9e66;
+}
+
+/* Selected km chip — wins over the fast/slow tints */
+.kmb-chip.is-active {
+  border-color: rgba(252, 76, 2, 0.7);
+  background: rgba(252, 76, 2, 0.12);
+}
+
+.kmb-chip.is-active .kmb-km {
+  color: var(--wl-accent);
+}
+
+.kmb-chip.is-active .kmb-pace {
+  color: var(--wl-accent);
 }
 
 .wl-recent-row {
@@ -3708,6 +3734,17 @@ input.pin-slot.is-filled {
 .route-base-preview {
   stroke: #fc4c02;
   stroke-width: 11;
+}
+
+/* Selected-km highlight on the mini map / explorer: gray rest, orange slice */
+.route-base-preview.is-dim {
+  stroke: #3f3f46;
+}
+
+.route-base-preview.is-slice {
+  stroke: #fc4c02;
+  stroke-width: 15;
+  filter: drop-shadow(0 0 10px rgba(252, 76, 2, 0.5));
 }
 
 .route-preview-dot-start {
