@@ -2286,6 +2286,74 @@ input.pin-slot.is-filled {
   color: #5c5c62;
 }
 
+/* Per-kilometer pace breakdown (walk detail, needs a GPX route) */
+.kmb {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.kmb-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7a7a82;
+}
+
+.kmb-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kmb-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 62px;
+  padding: 6px 10px;
+  border: 1px solid #1e1e22;
+  border-radius: 10px;
+  background: #141417;
+}
+
+.kmb-km {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #7a7a82;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kmb-pace {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f4f4f5;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kmb-chip.is-fast {
+  border-color: rgba(52, 199, 89, 0.5);
+}
+
+.kmb-chip.is-fast .kmb-pace {
+  color: #34c759;
+}
+
+.kmb-chip.is-slow {
+  border-color: rgba(255, 158, 102, 0.5);
+}
+
+.kmb-chip.is-slow .kmb-pace {
+  color: #ff9e66;
+}
+
 .wl-recent-row {
   cursor: pointer;
   transition: background-color 120ms ease, box-shadow 120ms ease;

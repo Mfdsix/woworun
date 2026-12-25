@@ -27,6 +27,7 @@ import { HistoryList, type HistorySort } from "./history-list";
 import { DistanceBreakdown } from "./distance-breakdown";
 import { BottomNav } from "./bottom-nav";
 import { medalMap } from "./medals";
+import { KmPaceBreakdown } from "./km-pace-breakdown";
 import {
   addMonths,
   endOfMonth,
@@ -1270,11 +1271,13 @@ export function ManualClient({
                     </div>
                   )}
 
-                  <p className="wl-detail-hint">
-                    {selectedRoute
-                      ? "Route attached · tap the map to open the interactive explorer."
-                      : "Tap the paperclip icon to attach a GPX route for this walk."}
-                  </p>
+                  {selectedRoute ? (
+                    <KmPaceBreakdown points={selectedRoute} />
+                  ) : (
+                    <p className="wl-detail-hint">
+                      Tap the paperclip icon to attach a GPX route for this walk.
+                    </p>
+                  )}
                 </div>
               </>
             ) : selectedDate ? (
