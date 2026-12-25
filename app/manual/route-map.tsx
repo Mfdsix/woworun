@@ -316,6 +316,10 @@ export function RoutePreview({
       onClick={onExpand}
       aria-label="Expand interactive route map"
     >
+      <span className="route-preview-gps">
+        <i />
+        GPS track
+      </span>
       <svg viewBox={`0 0 ${VIEW} ${VIEW}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Route preview">
         <path
           key={basePath}
@@ -324,7 +328,13 @@ export function RoutePreview({
           className="route-base route-base-preview"
         />
         <circle cx={first.x} cy={first.y} r={12} className="route-preview-dot-start" />
+        <text x={first.x} y={first.y + 5} textAnchor="middle" className="route-preview-mark">
+          S
+        </text>
         <circle cx={last.x} cy={last.y} r={10} className="route-preview-dot-end" />
+        <text x={last.x} y={last.y + 4} textAnchor="middle" className="route-preview-mark">
+          F
+        </text>
       </svg>
       <span className="route-expand-pill">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

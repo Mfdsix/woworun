@@ -58,7 +58,19 @@ export function KmPaceBreakdown({ points }: { points: RoutePoint[] }) {
 
   return (
     <div className="kmb">
-      <span className="kmb-title">Pace / km</span>
+      <div className="kmb-head">
+        <span className="kmb-title">Pace / km</span>
+        <div className="kmb-legend">
+          <span>
+            <i className="is-fast" />
+            Fastest
+          </span>
+          <span>
+            <i className="is-slow" />
+            Slowest
+          </span>
+        </div>
+      </div>
       <div className="kmb-row">
         {splits.map((split) => {
           const cls = !hasSpread
@@ -80,6 +92,7 @@ export function KmPaceBreakdown({ points }: { points: RoutePoint[] }) {
           );
         })}
       </div>
+      <p className="kmb-note">*Segments under 1.0 km follow the GPS points.</p>
     </div>
   );
 }

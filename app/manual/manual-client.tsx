@@ -148,6 +148,25 @@ function RouteIcon() {
   );
 }
 
+function WalkIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="15" cy="4" r="2" />
+      <path d="m10 21 3-6 2 2 4-1" />
+      <path d="m7 11 4-2 3 3 3-2" />
+      <path d="m5 18 4-3 1-4" />
+    </svg>
+  );
+}
+
 function ReportIcon() {
   return (
     <svg
@@ -936,6 +955,11 @@ export function ManualClient({
   const selectedPoints = selected ? (pointsByWalk[selected.id] ?? 0) : 0;
   const selectedDelta = selected ? selected.distanceM - avgWalk : 0;
   const selectedRoute = selected ? (routes[selected.id] ?? null) : null;
+  // Average speed for the detail metric card (replaces the start-time card).
+  const selectedAvgSpeed =
+    selected && selected.movingTimeS > 0
+      ? selected.distanceM / 1000 / (selected.movingTimeS / 3600)
+      : 0;
 
   // Sharing the month overview must reflect the browsed month, not just the
   // current one; activity shares are untouched.
@@ -1172,7 +1196,10 @@ export function ManualClient({
               <>
                 <div className="wl-row">
                   <div className="wl-row-left">
-                    <span className="wl-badge">{formatShortDate(selected.startLocal)}</span>
+                    <span className="wl-activity-pill">
+                      <WalkIcon />
+                      Walk
+                    </span>
                   </div>
                   <div className="wl-actions">
                     <button
@@ -1226,7 +1253,11 @@ export function ManualClient({
                   {selectedMedals.length > 0 && (
                     <div className="wl-medals">
                       {selectedMedals.map((medal) => (
-                        <span className="wl-medal" key={medal.id} title={medal.title}>
+                        <span
+                          className={`wl-medal${medal.id === "longest-run" ? " is-longest" : " is-tenk"}`}
+                          key={medal.id}
+                          title={medal.title}
+                        >
                           {medal.icon} {medal.label}
                         </span>
                       ))}
@@ -1241,11 +1272,11 @@ export function ManualClient({
                   <div className="wl-stats">
                     <StatCard label="Duration" value={formatDuration(selected.movingTimeS)} />
                     <StatCard
-                      label="Pace"
-                      value={`${formatPace(selected.movingTimeS / (selected.distanceM / 1000))}/km`}
+                      label="Pace (/km)"
+                      value={formatPace(selected.movingTimeS / (selected.distanceM / 1000))}
                       accent
                     />
-                    <StatCard label="Start" value={selected.startLocal.slice(11, 16)} />
+                    <StatCard label="Avg speed" value={`${selectedAvgSpeed.toFixed(1)} km/h`} />
                   </div>
 
                   <div className="wl-substats">
