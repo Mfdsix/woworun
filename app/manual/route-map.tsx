@@ -43,6 +43,36 @@ export function projectPoints(points: RoutePoint[]): { x: number; y: number }[] 
   }));
 }
 
+export type KmSlice = {
+  km: number;
+  fromIdx: number;
+  toIdx: number;
+};
+
+/** Index range of each kilometer (the last one partial), from GPS timestamps. */
+export function kmSlices(points: RoutePoint[]): KmSlice[] {
+  if (points.length < 2) return [];
+  const cum = cumulativeDistancesM(points);
+  const total = cum[cum.length - 1];
+  if (total < 1000) return [];
+
+  const boundaries: number[] = [];
+  let km = 1;
+  for (let i = 1; i < points.length - 1 && km * 1000 < total; i += 1) {
+    if (cum[i] >= km * 1000) {
+      boundaries.push(i);
+      km += 1;
+      i -= 1;
+    }
+  }
+  const idxs = [0, ...boundaries, points.length - 1];
+  const out: KmSlice[] = [];
+  for (let s = 0; s < idxs.length - 1; s += 1) {
+    out.push({ km: s + 1, fromIdx: idxs[s], toIdx: idxs[s + 1] });
+  }
+  return out;
+}
+
 function pointAtDistance(
   cum: number[],
   points: RoutePoint[],
@@ -296,16 +326,22 @@ export function RoutePreview({
   points,
   onExpand,
   className,
+  activeKm = null,
 }: {
   points: RoutePoint[];
   onExpand: () => void;
   className?: string;
+  /** selected kilometer — that slice is drawn orange, the rest dims to gray */
+  activeKm?: number | null;
 }) {
   const projected = useMemo(() => projectPoints(points), [points]);
   const basePath = useMemo(
     () => projected.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" "),
     [projected],
   );
+  const slices = useMemo(() => kmSlices(points), [points]);
+  const slice = activeKm != null ? (slices.find((s) => s.km === activeKm) ?? null) : null;
+  const slicePath = slice ? pathTo(projected, slice.fromIdx, slice.toIdx) : "";
   const first = projected[0];
   const last = projected[projected.length - 1];
 
@@ -321,12 +357,19 @@ export function RoutePreview({
         GPS track
       </span>
       <svg viewBox={`0 0 ${VIEW} ${VIEW}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Route preview">
-        <path
-          key={basePath}
-          d={basePath}
-          pathLength={1000}
-          className="route-base route-base-preview"
-        />
+        {slice ? (
+          <>
+            <path d={basePath} className="route-base route-base-preview is-dim" />
+            <path d={slicePath} className="route-base route-base-preview is-slice" />
+          </>
+        ) : (
+          <path
+            key={basePath}
+            d={basePath}
+            pathLength={1000}
+            className="route-base route-base-preview"
+          />
+        )}
         <circle cx={first.x} cy={first.y} r={12} className="route-preview-dot-start" />
         <text x={first.x} y={first.y + 5} textAnchor="middle" className="route-preview-mark">
           S
@@ -374,12 +417,15 @@ export function RouteExplorer({
   walk,
   onClose,
   variant = "overlay",
+  initialActiveKm = null,
 }: {
   points: RoutePoint[];
   walk: WalkSession;
   onClose: () => void;
   /** overlay = fixed full-screen (mobile) · inline = embedded panel (desktop right column) */
   variant?: "overlay" | "inline";
+  /** kilometer pre-selected when the explorer opens (from the pace chips) */
+  initialActiveKm?: number | null;
 }) {
   const projected = useMemo(() => projectPoints(points), [points]);
   const cum = useMemo(() => cumulativeDistancesM(points), [points]);
@@ -441,7 +487,7 @@ export function RouteExplorer({
   const totalHeading = headingDeg + lookOffset;
   const [heatmap, setHeatmap] = useState(false);
   const [gridOn, setGridOn] = useState(true);
-  const [activeKm, setActiveKm] = useState<number | null>(null);
+  const [activeKm, setActiveKm] = useState<number | null>(initialActiveKm);
   const [scrub, setScrub] = useState(0); // 0..100 percent of distance
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
@@ -462,6 +508,8 @@ export function RouteExplorer({
   const elapsedS = puck.t;
   const overallPace = totalSeconds / (totalMeters / 1000);
   const activeSeg = activeKm ? segments.find((s) => s.km === activeKm) : null;
+  // Path of the selected km slice, for the orange highlight on the map.
+  const activeSlicePath = activeSeg ? pathTo(projected, activeSeg.fromIdx, activeSeg.toIdx) : "";
 
   // Walker faces the direction of travel.
   const walkDirFrom = pointAtDistance(cum, points, projected, Math.max(0, scrubMeters - 5));
@@ -1121,6 +1169,11 @@ export function RouteExplorer({
                     strokeLinejoin="round"
                   />
                 ))
+              ) : activeSlicePath ? (
+                <>
+                  <path d={basePath} className="route-base route-base-preview is-dim" />
+                  <path d={activeSlicePath} className="route-base route-base-preview is-slice" />
+                </>
               ) : coveredPath ? (
                 <>
                   <path d={basePath} className="route-base route-base-dim" />

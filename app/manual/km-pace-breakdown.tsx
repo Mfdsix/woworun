@@ -13,9 +13,18 @@ type Split = {
 
 /**
  * Per-kilometer pace splits for the walk detail, computed from the GPX
- * timestamps. Fastest and slowest kilometers are highlighted.
+ * timestamps. Fastest and slowest kilometers are highlighted. Chips are
+ * clickable: selecting one highlights that km slice on the route map.
  */
-export function KmPaceBreakdown({ points }: { points: RoutePoint[] }) {
+export function KmPaceBreakdown({
+  points,
+  activeKm = null,
+  onSelectKm,
+}: {
+  points: RoutePoint[];
+  activeKm?: number | null;
+  onSelectKm?: (km: number) => void;
+}) {
   const splits = useMemo<Split[]>(() => {
     if (points.length < 2) return [];
     const cum = cumulativeDistancesM(points);
@@ -85,10 +94,17 @@ export function KmPaceBreakdown({ points }: { points: RoutePoint[] }) {
               ? `km ${split.km} · ${split.distanceKm.toFixed(1)}`
               : `km ${split.km}`;
           return (
-            <span className={`kmb-chip${cls}`} key={split.km}>
+            <button
+              className={`kmb-chip${cls}${activeKm === split.km ? " is-active" : ""}`}
+              key={split.km}
+              type="button"
+              aria-pressed={activeKm === split.km}
+              aria-label={`Kilometer ${split.km}, pace ${formatPace(split.paceSecPerKm)}`}
+              onClick={() => onSelectKm?.(split.km)}
+            >
               <span className="kmb-km">{label}</span>
               <span className="kmb-pace">{formatPace(split.paceSecPerKm)}</span>
-            </span>
+            </button>
           );
         })}
       </div>
