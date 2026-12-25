@@ -1563,9 +1563,9 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 3px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  gap: 5px;
+  padding: 13px 14px;
+  border-radius: 16px;
   border: 1px solid var(--wl-line);
   background: var(--wl-soft);
   min-width: 0;
@@ -1584,7 +1584,7 @@ body {
 
 .wl-stat-value {
   font-family: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -2280,43 +2280,107 @@ input.pin-slot.is-filled {
   white-space: nowrap;
 }
 
+/* Longest-run medal gets the amber trophy tint; 10k keeps the orange. */
+.wl-medal.is-longest {
+  border-color: rgba(245, 158, 11, 0.3);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+}
+
 .wl-detail-hint {
   font-size: 11px;
   line-height: 1.5;
   color: #5c5c62;
 }
 
+/* Activity-type pill (walk detail top bar) */
+.wl-activity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(252, 76, 2, 0.2);
+  background: rgba(252, 76, 2, 0.1);
+  color: var(--wl-accent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.wl-activity-pill svg {
+  width: 14px;
+  height: 14px;
+}
+
 /* Per-kilometer pace breakdown (walk detail, needs a GPX route) */
 .kmb {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 10px;
+  gap: 10px;
+  padding-top: 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
+.kmb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .kmb-title {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #7a7a82;
+  color: #8a8a92;
+}
+
+.kmb-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 10px;
+  font-weight: 500;
+  color: #8a8a92;
+}
+
+.kmb-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kmb-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.kmb-legend i.is-fast {
+  background: #34c759;
+}
+
+.kmb-legend i.is-slow {
+  background: #ff9e66;
 }
 
 .kmb-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .kmb-chip {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 62px;
-  padding: 6px 10px;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 11px;
   border: 1px solid #1e1e22;
-  border-radius: 10px;
+  border-radius: 14px;
   background: #141417;
 }
 
@@ -2336,6 +2400,12 @@ input.pin-slot.is-filled {
   color: #f4f4f5;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.kmb-note {
+  font-size: 10px;
+  line-height: 1.5;
+  color: #6b6b72;
 }
 
 .kmb-chip.is-fast {
@@ -3591,10 +3661,21 @@ input.pin-slot.is-filled {
   position: relative;
   display: block;
   width: 100%;
-  height: 250px;
-  border: 1px solid #222226;
-  border-radius: 12px;
-  background: #0e0e10;
+  height: 264px;
+  border: 1px solid #1e1e22;
+  border-radius: 24px;
+  background-color: #0d0d10;
+  /* Dark topo texture: faint grid + two ambient glows (like the mockup) */
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    radial-gradient(circle at 25% 78%, rgba(252, 76, 2, 0.08), transparent 45%),
+    radial-gradient(circle at 78% 32%, rgba(52, 199, 137, 0.06), transparent 40%);
+  background-size:
+    28px 28px,
+    28px 28px,
+    100% 100%,
+    100% 100%;
   overflow: hidden;
   cursor: pointer;
   padding: 0;
@@ -3641,17 +3722,55 @@ input.pin-slot.is-filled {
   stroke-width: 5;
 }
 
-.route-expand-pill {
+.route-preview-mark {
+  font-size: 16px;
+  font-weight: 800;
+  fill: #0b0b0c;
+  pointer-events: none;
+}
+
+/* "GPS track" chip, top-left of the preview card */
+.route-preview-gps {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(9, 9, 11, 0.7);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  color: var(--wl-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.route-preview-gps i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #34c759;
+}
+
+.route-expand-pill {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 12px;
   background: rgba(20, 20, 22, 0.9);
   border: 1px solid #242428;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   color: var(--wl-muted);
   font-size: 11px;
   font-weight: 500;
