@@ -2293,6 +2293,31 @@ input.pin-slot.is-filled {
   color: #5c5c62;
 }
 
+/* Race / Training mini tag in the history rows */
+.hist-kind {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hist-kind.is-race {
+  border: 1px solid rgba(252, 76, 2, 0.35);
+  background: rgba(252, 76, 2, 0.12);
+  color: var(--wl-accent);
+}
+
+.hist-kind.is-training {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #8a8a92;
+}
+
 /* Activity-type pill (walk detail top bar) */
 .wl-activity-pill {
   display: inline-flex;
@@ -2312,6 +2337,30 @@ input.pin-slot.is-filled {
 .wl-activity-pill svg {
   width: 14px;
   height: 14px;
+}
+
+/* Race / Training split pill (walk detail) */
+.wl-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.wl-kind-pill.is-race {
+  border: 1px solid rgba(252, 76, 2, 0.35);
+  background: rgba(252, 76, 2, 0.14);
+  color: var(--wl-accent);
+}
+
+.wl-kind-pill.is-training {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #a1a1aa;
 }
 
 /* Per-kilometer pace breakdown (walk detail, needs a GPX route) */

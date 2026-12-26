@@ -14,6 +14,8 @@ const activitySchema = z
     duration: z.number(),
     points: z.number().optional(),
     points_status: z.string().optional(),
+    elevation_gain: z.number().nullish(),
+    elev_gain: z.number().nullish(),
   })
   .passthrough();
 
@@ -65,6 +67,8 @@ export function parsePiActivities(input: unknown): PiImport {
         ? String(activity.platform_activity_id)
         : activity.activity_id;
 
+    const rawElevation = activity.elevation_gain ?? activity.elev_gain;
+
     walks.push({
       id,
       name: activity.title,
@@ -72,6 +76,9 @@ export function parsePiActivities(input: unknown): PiImport {
       distanceM: activity.distance,
       movingTimeS: activity.duration,
       elapsedTimeS: diffSeconds(activity.start_date, activity.end_date),
+      ...(typeof rawElevation === "number" && Number.isFinite(rawElevation) && rawElevation >= 0
+        ? { elevationGainM: rawElevation }
+        : {}),
     });
 
     points += activity.points ?? 0;
