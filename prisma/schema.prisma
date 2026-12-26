@@ -72,6 +72,8 @@ model ManualActivity {
   distanceM    Float    @map("distance_m")
   movingTimeS  Int      @map("moving_time_s")
   elapsedTimeS Int      @map("elapsed_time_s")
+  /// Total elevation gain in meters, from the pasted/imported row. Null = unknown.
+  elevationGainM Float?  @map("elevation_gain_m")
   points       Int      @default(0)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 

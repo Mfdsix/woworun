@@ -3,6 +3,7 @@
 import type { WalkSession } from "@/lib/strava/types";
 import { formatKm, formatPace } from "@/lib/format";
 import { formatDuration } from "@/lib/format";
+import { activityKind } from "@/lib/strava/activity-kind";
 import type { Medal } from "./medals";
 
 export type HistorySort = "recent" | "distance" | "duration" | "pace";
@@ -91,6 +92,11 @@ export function HistoryList({
               <div className="hist-main">
                 <span className={`hist-dot${index === 0 && !selectedDate ? " is-latest" : ""}`} />
                 <span className="hist-name">{walk.name}</span>
+                <span
+                  className={`hist-kind${activityKind(walk) === "race" ? " is-race" : " is-training"}`}
+                >
+                  {activityKind(walk) === "race" ? "Race" : "Train"}
+                </span>
                 {(medals?.get(walk.id) ?? []).map((medal) => (
                   <span
                     className="hist-medal"

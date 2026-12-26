@@ -118,6 +118,19 @@ function parseDistance(token: string): number | null {
   return hasKm || value < 100 ? Math.round(value * 1000) : Math.round(value);
 }
 
+function parseElevation(token: string): number | null {
+  const cleaned = token
+    .toLowerCase()
+    .replace(/mtr|meter|metre|d?pl\b/g, "m")
+    .replace(/m/g, "")
+    .replace(/\s/g, "")
+    .replace(",", ".");
+
+  const value = Number(cleaned);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value);
+}
+
 function parsePoints(token: string): number {
   const match = token.match(/[+-]?\d+/);
   return match ? Number(match[0]) : 0;
@@ -138,7 +151,12 @@ function isWalking(token: string): boolean {
  *
  * Accepts headers or values only, one field per line or tab-separated.
  * Field order per row:
- * date, start, end, status, title, sport, points, duration, distance, calories.
+ * date, start, end, status, title, sport, points, duration, distance,
+ * calories[, elevation gain].
+ *
+ * The optional 11th field is total elevation gain. It can sit before or
+ * after the calories column — whichever extra token is not the calories
+ * value ("… kkal") is treated as the elevation.
  */
 export function parseManualActivities(text: string): ManualParse {
   const tokens = text
@@ -160,7 +178,7 @@ export function parseManualActivities(text: string): ManualParse {
 
     const record = [tokens[index]];
     let cursor = index + 1;
-    while (cursor < tokens.length && !isRecordStart(tokens[cursor]) && record.length < 10) {
+    while (cursor < tokens.length && !isRecordStart(tokens[cursor]) && record.length < 11) {
       record.push(tokens[cursor]);
       cursor += 1;
     }
@@ -178,6 +196,14 @@ export function parseManualActivities(text: string): ManualParse {
     const distance = parseDistance(record[8]);
     const status = record[3];
     const sport = record[5];
+
+    // Optional elevation gain column: whichever extra token (10 or 11) is
+    // NOT the calories value is the elevation.
+    let elevationGainM: number | null = null;
+    if (record.length >= 11) {
+      const elevToken = /k?cal|kkal/i.test(record[10]) ? record[9] : record[10];
+      elevationGainM = parseElevation(elevToken);
+    }
 
     if (!start || !end || distance === null) {
       result.invalid += 1;
@@ -205,6 +231,7 @@ export function parseManualActivities(text: string): ManualParse {
       distanceM: distance,
       movingTimeS: duration ?? elapsed,
       elapsedTimeS: elapsed,
+      ...(elevationGainM !== null ? { elevationGainM } : {}),
     };
     const points = parsePoints(record[6]);
     result.walks.push(walk);

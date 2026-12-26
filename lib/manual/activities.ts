@@ -25,6 +25,7 @@ export function manualToWalk(row: ManualActivity): WalkSession {
     distanceM: row.distanceM,
     movingTimeS: row.movingTimeS,
     elapsedTimeS: row.elapsedTimeS,
+    ...(row.elevationGainM != null ? { elevationGainM: row.elevationGainM } : {}),
   };
 }
 
@@ -44,6 +45,7 @@ function toRows(userId: string, items: ManualImportItem[]) {
     distanceM: walk.distanceM,
     movingTimeS: walk.movingTimeS,
     elapsedTimeS: walk.elapsedTimeS,
+    elevationGainM: walk.elevationGainM ?? null,
     points,
   }));
 }

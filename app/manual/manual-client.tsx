@@ -19,6 +19,7 @@ import {
   formatShortDate,
 } from "@/lib/format";
 import { addDays, jakartaToday, monthKey } from "@/lib/strava/dates";
+import { activityKind } from "@/lib/strava/activity-kind";
 import type { DashboardData, WalkSession } from "@/lib/strava/types";
 import { CalendarCard } from "./calendar-card";
 import { RoutePreview, RouteExplorer, type RoutePoint } from "./route-map";
@@ -519,6 +520,7 @@ export function ManualClient({
     title: "",
     km: "",
     mins: "",
+    elev: "",
     date: todayInJakarta(),
     time: "17:00",
   });
@@ -804,6 +806,7 @@ export function ManualClient({
     const title = quick.title.trim();
     const km = Number(quick.km);
     const mins = Number(quick.mins);
+    const elev = quick.elev.trim() === "" ? null : Number(quick.elev);
 
     if (!title || !quick.date || !quick.time || !Number.isFinite(km) || km <= 0) {
       setError("Fill the title, date, time, and a positive distance.");
@@ -811,6 +814,10 @@ export function ManualClient({
     }
     if (!Number.isFinite(mins) || mins <= 0) {
       setError("Duration must be a positive number of minutes.");
+      return;
+    }
+    if (elev !== null && (!Number.isFinite(elev) || elev < 0)) {
+      setError("Elevation gain must be a positive number of meters.");
       return;
     }
 
@@ -830,6 +837,7 @@ export function ManualClient({
               distanceM,
               movingTimeS: seconds,
               elapsedTimeS: seconds,
+              ...(elev !== null ? { elevationGainM: Math.round(elev) } : {}),
             },
             points: Math.max(1, Math.round(km / 2)),
           },
@@ -840,7 +848,7 @@ export function ManualClient({
         return;
       }
       finishAdd(payload);
-      setQuick((current) => ({ ...current, title: "", km: "", mins: "" }));
+      setQuick((current) => ({ ...current, title: "", km: "", mins: "", elev: "" }));
     } catch {
       setError("Network error. Try again.");
     } finally {
@@ -962,6 +970,7 @@ export function ManualClient({
     selected && selected.movingTimeS > 0
       ? selected.distanceM / 1000 / (selected.movingTimeS / 3600)
       : 0;
+  const selectedKind = selected ? activityKind(selected) : "training";
 
   // Sharing the month overview must reflect the browsed month, not just the
   // current one; activity shares are untouched.
@@ -1207,6 +1216,11 @@ export function ManualClient({
                       <WalkIcon />
                       Walk
                     </span>
+                    <span
+                      className={`wl-kind-pill${selectedKind === "race" ? " is-race" : " is-training"}`}
+                    >
+                      {selectedKind === "race" ? "Race" : "Training"}
+                    </span>
                   </div>
                   <div className="wl-actions">
                     <button
@@ -1298,6 +1312,14 @@ export function ManualClient({
                       <span className="wl-stat-label">Points</span>
                       <span className="wl-peak-value">+{selectedPoints} pts</span>
                     </div>
+                    {selected.elevationGainM != null && (
+                      <div className="wl-substat">
+                        <span className="wl-stat-label">Elev gain</span>
+                        <span className="wl-substat-value">
+                          {Math.round(selected.elevationGainM)} m
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {selectedRoute && (
@@ -1806,6 +1828,21 @@ export function ManualClient({
                         setQuick((current) => ({ ...current, mins: event.target.value }))
                       }
                       placeholder="62"
+                    />
+                  </label>
+                  <label className="wl-field">
+                    <span>Elev gain (m)</span>
+                    <input
+                      className="wl-input"
+                      type="number"
+                      min="0"
+                      max="5000"
+                      step="1"
+                      value={quick.elev}
+                      onChange={(event) =>
+                        setQuick((current) => ({ ...current, elev: event.target.value }))
+                      }
+                      placeholder="optional"
                     />
                   </label>
                 </div>

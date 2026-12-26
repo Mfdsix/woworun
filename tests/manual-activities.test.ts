@@ -79,6 +79,32 @@ test("accepts tab-separated rows without a header", () => {
   assert.equal(result.walks[1].distanceM, 5470);
 });
 
+test("reads an optional elevation gain column (before or after calories)", () => {
+  // Elev gain as the 11th column, after calories.
+  const after = [
+    "16 Nov 2026\t16 Nov 2026, 16.54\t16 Nov 2026, 18.16\tDiterima\tEasy 6k\tWalking\t+3\t1j 21m\t7,07 km\t0 kkal\t42 m",
+  ].join("\n");
+  const resultAfter = parseManualActivities(after);
+  assert.equal(resultAfter.walks.length, 1);
+  assert.equal(resultAfter.walks[0].elevationGainM, 42);
+
+  // Elev gain before calories.
+  const before = [
+    "16 Nov 2026\t16 Nov 2026, 16.54\t16 Nov 2026, 18.16\tDiterima\tEasy 6k\tWalking\t+3\t1j 21m\t7,07 km\t42 m\t0 kkal",
+  ].join("\n");
+  const resultBefore = parseManualActivities(before);
+  assert.equal(resultBefore.walks.length, 1);
+  assert.equal(resultBefore.walks[0].elevationGainM, 42);
+
+  // No elevation column — the field stays absent.
+  const without = [
+    "16 Nov 2026\t16 Nov 2026, 16.54\t16 Nov 2026, 18.16\tDiterima\tEasy 6k\tWalking\t+3\t1j 21m\t7,07 km\t0 kkal",
+  ].join("\n");
+  const resultWithout = parseManualActivities(without);
+  assert.equal(resultWithout.walks.length, 1);
+  assert.equal(resultWithout.walks[0].elevationGainM, undefined);
+});
+
 test("skips rejected rows and non-walking sports", () => {
   const text = [
     "16 Nov 2026\t16 Nov 2026, 16.54\t16 Nov 2026, 18.16\tDiterima\tEasy 6k\tWalking\t+3\t1j 21m\t7,07 km\t0 kkal",
