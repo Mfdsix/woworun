@@ -723,6 +723,250 @@ export function drawMinimalShare(
   ctx.restore();
 }
 
+// ---------- Multi-walk GPX route report ----------
+
+export type RouteReportItem = {
+  name: string;
+  date: string;
+  kmM: number;
+  seconds: number;
+  elevationM: number | null;
+  route: RoutePoint[];
+};
+
+export type RouteReportDrawOptions = {
+  width: number;
+  height: number;
+  monthLabel: string;
+  items: RouteReportItem[];
+  fonts: ShareFonts;
+};
+
+export function routeReportFileName(dateISO: string, format: ShareFormat): string {
+  const ratio = format === "9:16" ? "story" : "post";
+  return `walk-log-routes-${dateISO.slice(0, 10)}-${ratio}.png`;
+}
+
+/**
+ * Share image for a hand-picked set of walks: every selected GPX route as a
+ * mini map, plus the combined totals — km, moving time, and elevation gain.
+ */
+export function drawRouteReportShare(
+  ctx: CanvasRenderingContext2D,
+  options: RouteReportDrawOptions,
+): void {
+  const { width, height, monthLabel, items, fonts } = options;
+  const sans = fonts.sans;
+  const mono = fonts.mono;
+
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+
+  const bg = ctx.createLinearGradient(0, 0, 0, height);
+  bg.addColorStop(0, "#18181c");
+  bg.addColorStop(1, BG);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+  const glow = ctx.createRadialGradient(
+    width * 0.2,
+    height * 0.12,
+    0,
+    width * 0.2,
+    height * 0.12,
+    width * 0.6,
+  );
+  glow.addColorStop(0, "rgba(252,76,2,0.14)");
+  glow.addColorStop(1, "rgba(252,76,2,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+
+  // Card mirroring the "full" layout.
+  const pad = 48;
+  const cardX = pad;
+  const cardY = pad;
+  const cardW = width - pad * 2;
+  const cardH = height - pad * 2;
+  ctx.fillStyle = "#141416";
+  roundRect(ctx, cardX, cardY, cardW, cardH, 36);
+  ctx.fill();
+  ctx.strokeStyle = LINE;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  const accent = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY);
+  accent.addColorStop(0, ACCENT);
+  accent.addColorStop(1, "rgba(252,76,2,0)");
+  ctx.fillStyle = accent;
+  ctx.fillRect(cardX, cardY, cardW, 6);
+
+  const p = 56;
+
+  drawText(ctx, "GPX ROUTE REPORT", cardX + p, cardY + 96, {
+    size: 26,
+    weight: 700,
+    family: mono,
+    color: ACCENT,
+  });
+
+  let labelSize = 64;
+  while (labelSize > 34) {
+    ctx.font = `700 ${labelSize}px ${mono}`;
+    if (ctx.measureText(monthLabel).width <= cardW - 2 * p) break;
+    labelSize -= 2;
+  }
+  drawText(ctx, monthLabel, cardX + p, cardY + 170, {
+    size: labelSize,
+    weight: 700,
+    family: mono,
+    color: TEXT,
+  });
+  drawText(ctx, `${items.length} walk${items.length === 1 ? "" : "s"} with GPX`, cardX + p, cardY + 216, {
+    size: 30,
+    weight: 500,
+    family: mono,
+    color: MUTED,
+  });
+
+  // Combined totals of the selection.
+  const totalMeters = items.reduce((sum, item) => sum + item.kmM, 0);
+  const totalSeconds = items.reduce((sum, item) => sum + item.seconds, 0);
+  const totalElevationM = items.reduce((sum, item) => sum + (item.elevationM ?? 0), 0);
+  const hasElevation = items.some((item) => item.elevationM != null);
+
+  const numberSize = 220;
+  const numberY = cardY + cardH * 0.33;
+  const numberWidth = drawText(ctx, km(totalMeters), cardX + p, numberY, {
+    size: numberSize,
+    weight: 900,
+    family: sans,
+    color: TEXT,
+  });
+  drawText(ctx, "km", cardX + p + numberWidth + 22, numberY, {
+    size: 88,
+    weight: 800,
+    family: sans,
+    color: ACCENT,
+  });
+
+  const statGap = 44;
+  const statWidth = (cardW - 2 * p - 2 * statGap) / 3;
+  const stats = [
+    { label: "WALKS", value: String(items.length) },
+    { label: "DURATION", value: formatSeconds(totalSeconds) },
+    { label: "ELEVATION", value: hasElevation ? `${Math.round(totalElevationM)} m` : "—" },
+  ];
+  const statLabelY = cardY + cardH * 0.415;
+  const statValueY = cardY + cardH * 0.465;
+  stats.forEach((stat, index) => {
+    const x = cardX + p + index * (statWidth + statGap);
+    drawText(ctx, stat.label, x, statLabelY, { size: 24, weight: 600, family: mono, color: MUTED });
+    drawText(ctx, stat.value, x, statValueY, { size: 52, weight: 700, family: sans, color: TEXT });
+  });
+
+  // Mini route grid fills the space between the stats and the brand. The
+  // column count is chosen to make the cells as large as possible.
+  if (items.length > 0) {
+    const gridX = cardX + p;
+    const gridY = cardY + cardH * 0.52;
+    const gridW = cardW - 2 * p;
+    const gridH = Math.max(cardY + cardH - 96 - gridY, 120);
+    const gapCell = 16;
+    const captionH = 40;
+
+    let bestCols = 1;
+    let bestCell = 0;
+    for (let cols = 1; cols <= 6; cols++) {
+      const rows = Math.ceil(items.length / cols);
+      const cw = (gridW - gapCell * (cols - 1)) / cols;
+      const ch = (gridH - gapCell * (rows - 1)) / rows - captionH;
+      const cell = Math.min(cw, ch);
+      if (cell > bestCell) {
+        bestCell = cell;
+        bestCols = cols;
+      }
+    }
+    const cols = bestCols;
+    const cell = bestCell;
+    const rows = Math.ceil(items.length / cols);
+    const usedH = rows * (cell + captionH) + (rows - 1) * gapCell;
+    const startY = gridY + Math.max(0, (gridH - usedH) / 2);
+    const capSize = Math.max(18, Math.min(28, cell * 0.1));
+
+    items.forEach((item, index) => {
+      const col = index % cols;
+      const row = Math.floor(index / cols);
+      const x = gridX + col * (cell + gapCell);
+      const y = startY + row * (cell + captionH + gapCell);
+
+      ctx.fillStyle = "#0f0f12";
+      roundRect(ctx, x, y, cell, cell + captionH, 12);
+      ctx.fill();
+      ctx.strokeStyle = LINE;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const inset = Math.max(8, cell * 0.08);
+      const projected = projectRoute(
+        item.route,
+        x + inset,
+        y + inset,
+        cell - inset * 2,
+        cell - inset * 2,
+        inset,
+      );
+      const path = projected
+        .map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+        .join(" ");
+      const dotR = Math.max(5, cell * 0.03);
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(252,76,2,0.25)"; // glow
+      ctx.lineWidth = Math.max(9, cell * 0.07);
+      ctx.stroke(new Path2D(path));
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = Math.max(3.5, cell * 0.028);
+      ctx.stroke(new Path2D(path));
+      const first = projected[0];
+      const last = projected[projected.length - 1];
+      ctx.fillStyle = "#34c759";
+      ctx.beginPath();
+      ctx.arc(first.x, first.y, dotR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f4f4f5";
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = Math.max(2, dotR * 0.4);
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, dotR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      drawText(ctx, km(item.kmM), x + 18, y + cell + captionH * 0.7, {
+        size: capSize,
+        weight: 700,
+        family: mono,
+        color: ACCENT,
+      });
+      drawText(ctx, shortDate(item.date), x + cell - 18, y + cell + captionH * 0.7, {
+        size: capSize,
+        weight: 500,
+        family: mono,
+        color: MUTED,
+        align: "right",
+      });
+    });
+  }
+
+  drawText(ctx, "walk log · manual", cardX + p, cardY + cardH - 56, {
+    size: 24,
+    weight: 500,
+    family: mono,
+    color: MUTED,
+  });
+
+  ctx.restore();
+}
+
 function km(meters: number): string {
   return (meters / 1000).toFixed(1);
 }

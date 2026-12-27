@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatKm, formatShortDate } from "@/lib/format";
 import type { WalkSession } from "@/lib/strava/types";
 import { projectPoints, RouteExplorer, type RoutePoint } from "./route-map";
+import { ReportShareSheet } from "./report-share-sheet";
+import type { RouteReportItem } from "./share-draw";
 
 const VIEW = 1000;
 const ACCENT = "#fc4c02";
@@ -42,8 +44,9 @@ function MiniRoute({ points }: { points: RoutePoint[] }) {
 
 /**
  * Monthly GPX report: every walk of the browsed month with its attached
- * route drawn as a mini map, plus the walk's stats. Rows with a route open
- * the full interactive explorer.
+ * route drawn as a mini map, plus the walk's stats. Tapping a tile opens
+ * the full interactive explorer; the check button adds it to a selection
+ * that can be shared as one image (routes + total km / time / elevation).
  */
 export function MonthRouteReport({
   walks,
@@ -61,9 +64,11 @@ export function MonthRouteReport({
   onClose: () => void;
 }) {
   const [explorerId, setExplorerId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [shareOpen, setShareOpen] = useState(false);
   const triedRef = useRef<Set<string>>(new Set());
-  const explorerOpenRef = useRef(false);
-  explorerOpenRef.current = explorerId !== null;
+  const overlayOpenRef = useRef(false);
+  overlayOpenRef.current = explorerId !== null || shareOpen;
 
   // Fetch every missing route of the month once the report is open.
   useEffect(() => {
@@ -74,14 +79,20 @@ export function MonthRouteReport({
     }
   }, [walks, onFetchRoute]);
 
+  // A new month means a new list — drop any stale selection.
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [walks]);
+
   // Body lock with a shared counter — safe when another overlay holds one.
   useEffect(() => {
     const w = window as typeof window & { __bodyLocks?: number };
     w.__bodyLocks = (w.__bodyLocks ?? 0) + 1;
     document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
-      // Explorer handles its own Escape — don't close the report behind it.
-      if (event.key === "Escape" && !explorerOpenRef.current) onClose();
+      // The explorer and share sheet handle their own Escape — don't close
+      // the report behind them.
+      if (event.key === "Escape" && !overlayOpenRef.current) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -91,10 +102,45 @@ export function MonthRouteReport({
     };
   }, [onClose]);
 
+  function toggleSelect(id: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function selectAll() {
+    setSelectedIds(new Set(walks.filter((walk) => routes[walk.id]).map((walk) => walk.id)));
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set());
+  }
+
   const routed = walks.filter((walk) => (routes[walk.id] ?? null) !== null);
   const routedKm = routed.reduce((sum, walk) => sum + walk.distanceM, 0);
   const explorerWalk = explorerId ? (walks.find((walk) => walk.id === explorerId) ?? null) : null;
   const explorerRoute = explorerId ? (routes[explorerId] ?? null) : null;
+
+  // Selected walks with a fetched route, in walk order (newest first).
+  const shareItems = useMemo<RouteReportItem[]>(() => {
+    if (!shareOpen) return [];
+    return walks
+      .filter((walk) => selectedIds.has(walk.id) && (routes[walk.id] ?? null) !== null)
+      .map((walk) => ({
+        name: walk.name,
+        date: walk.startLocal,
+        kmM: walk.distanceM,
+        seconds: walk.movingTimeS,
+        elevationM: walk.elevationGainM ?? null,
+        route: routes[walk.id] as RoutePoint[],
+      }));
+  }, [shareOpen, walks, selectedIds, routes]);
 
   return (
     <div
@@ -116,36 +162,82 @@ export function MonthRouteReport({
 
         <p className="report-meta">
           {routed.length}/{walks.length} walks with GPX · {formatKm(routedKm)} km tracked
+          {selectedIds.size > 0 ? ` · ${selectedIds.size} selected` : ""}
         </p>
+
+        <div className="report-select-bar">
+          <button className="wl-btn wl-btn-ghost" type="button" onClick={selectAll}>
+            Select all
+          </button>
+          <button
+            className="wl-btn wl-btn-ghost"
+            type="button"
+            disabled={selectedIds.size === 0}
+            onClick={clearSelection}
+          >
+            Clear
+          </button>
+          <button
+            className="wl-btn wl-btn-accent"
+            type="button"
+            disabled={selectedIds.size === 0}
+            onClick={() => setShareOpen(true)}
+          >
+            Share selection{selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
+          </button>
+        </div>
 
         <div className="report-list">
           {walks.map((walk) => {
             const route = routes[walk.id];
+            const isSelected = selectedIds.has(walk.id);
             return (
-              <button
-                key={walk.id}
-                type="button"
-                className="report-cell"
-                disabled={!route}
-                title={route ? "Open interactive route" : route === undefined ? "Loading route…" : "No GPX attached"}
-                onClick={() => route && setExplorerId(walk.id)}
-              >
-                {route ? (
-                  <MiniRoute points={route} />
-                ) : (
-                  <span className="report-mini-empty">
-                    {route === undefined ? "…" : "No GPX"}
-                  </span>
-                )}
+              <div key={walk.id} className={`report-cell${isSelected ? " is-selected" : ""}`}>
+                <div className="report-thumb-wrap">
+                  {route ? (
+                    <button
+                      type="button"
+                      className="report-thumb"
+                      title="Open interactive route"
+                      onClick={() => setExplorerId(walk.id)}
+                    >
+                      <MiniRoute points={route} />
+                    </button>
+                  ) : (
+                    <span className="report-mini-empty">
+                      {route === undefined ? "…" : "No GPX"}
+                    </span>
+                  )}
+                  {route && (
+                    <button
+                      type="button"
+                      className={`report-check${isSelected ? " is-on" : ""}`}
+                      aria-pressed={isSelected}
+                      aria-label={isSelected ? `Deselect ${walk.name}` : `Select ${walk.name}`}
+                      title={isSelected ? "Deselect" : "Select"}
+                      onClick={() => toggleSelect(walk.id)}
+                    >
+                      {isSelected ? "✓" : ""}
+                    </button>
+                  )}
+                </div>
                 <span className="report-caption">
                   <span className="report-km">{formatKm(walk.distanceM)} km</span>
                   <span className="report-date">{formatShortDate(walk.startLocal)}</span>
                 </span>
-              </button>
+              </div>
             );
           })}
         </div>
       </div>
+
+      {shareOpen && (
+        <ReportShareSheet
+          monthLabel={monthLabel}
+          items={shareItems}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
 
       {explorerWalk && explorerRoute && (
         <RouteExplorer

@@ -1123,28 +1123,72 @@ button {
   scrollbar-width: thin;
 }
 
-/* Plain tile: just the mini route + distance + date */
+/* Selectable tile: thumb opens the explorer, check button adds to selection */
 .report-cell {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+}
+
+.report-thumb-wrap {
+  position: relative;
+}
+
+.report-thumb {
+  display: block;
+  width: 100%;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  text-align: left;
   cursor: pointer;
-  min-width: 0;
 }
 
-.report-cell:disabled {
-  cursor: default;
-  opacity: 0.65;
-}
-
-.report-cell:not(:disabled):hover .report-mini {
+.report-thumb:not(:disabled):hover .report-mini {
   border-color: rgba(252, 76, 2, 0.45);
+}
+
+.report-cell.is-selected .report-mini {
+  border-color: rgba(252, 76, 2, 0.9);
+}
+
+.report-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(11, 11, 12, 0.72);
+  color: transparent;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.report-check:hover {
+  border-color: rgba(252, 76, 2, 0.7);
+}
+
+.report-check.is-on {
+  background: var(--wl-accent);
+  border-color: var(--wl-accent);
+  color: #fff;
+}
+
+.report-select-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -4px;
 }
 
 .report-mini {
