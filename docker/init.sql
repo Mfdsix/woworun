@@ -61,6 +61,7 @@ CREATE TABLE "manual_activities" (
     "distance_m" DOUBLE PRECISION NOT NULL,
     "moving_time_s" INTEGER NOT NULL,
     "elapsed_time_s" INTEGER NOT NULL,
+    "elevation_gain_m" DOUBLE PRECISION,
     "points" INTEGER NOT NULL DEFAULT 0,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

@@ -133,6 +133,19 @@ fi
 log "starting stack: docker compose -f $COMPOSE_FILE up ${UP_ARGS[*]}"
 compose up "${UP_ARGS[@]}"
 
+# --- 3b. schema sync --------------------------------------------------------
+# init.sql only runs on the first boot of the volume, so every other
+# docker/*.sql file is an idempotent, additive patch. Re-apply them on each
+# deploy to keep an old volume in sync with prisma/schema.prisma — a missed
+# column makes every server-rendered query throw after a rebuild.
+log "applying idempotent schema patches (docker/*.sql, except init.sql) ..."
+for patch in "$SCRIPT_DIR"/../docker/*.sql; do
+  base=$(basename "$patch")
+  [ "$base" = "init.sql" ] && continue
+  log "  ${base}"
+  compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$patch"
+done
+
 # --- 4. port liveness ------------------------------------------------------
 log "waiting for 127.0.0.1:${PORT} to accept connections (${PORT_TIMEOUT}s max) ..."
 deadline=$((SECONDS + PORT_TIMEOUT))
