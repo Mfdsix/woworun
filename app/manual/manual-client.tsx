@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
+  elevationGainM,
   GpxParseError,
   parseGpx,
   simplifyTrack,
@@ -681,18 +682,29 @@ export function ManualClient({
         setToast("The GPX track is too short to draw.");
         return;
       }
+      // The GPX is the authoritative elevation source — fill the column when
+      // the track carries <ele> readings.
+      const gain = elevationGainM(parsed.map((point) => point.ele));
 
       const response = await fetch(`/api/manual-activities/${activityId}/route`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ points }),
+        body: JSON.stringify({
+          points,
+          ...(gain != null ? { elevationGainM: gain } : {}),
+        }),
       });
       if (!response.ok) {
         setToast("Could not save the route. Try again.");
         return;
       }
       setRoutes((current) => ({ ...current, [activityId]: points }));
-      setToast("Route attached to this walk.");
+      setToast(
+        gain != null
+          ? `Route attached · elevation gain ${gain} m`
+          : "Route attached to this walk.",
+      );
+      if (gain != null) router.refresh();
     } catch (error) {
       if (error instanceof GpxParseError) {
         setToast(error.message);
@@ -1704,6 +1716,7 @@ export function ManualClient({
           monthLabel={viewedMonth.label}
           routes={routes}
           onFetchRoute={fetchRoute}
+          onDataChanged={() => router.refresh()}
           onClose={() => setReportOpen(false)}
         />
       )}
