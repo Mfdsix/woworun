@@ -258,6 +258,35 @@ export function simplifyTrack(
   });
 }
 
+/// Threshold-filtered elevation gain in meters.
+///
+/// Classic hysteresis approach: only rises of at least `thresholdM` above the
+/// last significant point count, and only significant descents move the
+/// reference down. Small DEM/GPS noise (±1-2 m) therefore never accumulates.
+///
+/// Returns null when fewer than two points carry an elevation.
+export function elevationGainM(
+  elevations: Array<number | null>,
+  thresholdM = 2,
+): number | null {
+  const values = elevations.filter((value): value is number => value != null);
+  if (values.length < 2) return null;
+
+  let gain = 0;
+  let reference = values[0];
+  for (let i = 1; i < values.length; i++) {
+    const value = values[i];
+    const rise = value - reference;
+    if (rise >= thresholdM) {
+      gain += rise;
+      reference = value;
+    } else if (rise <= -thresholdM) {
+      reference = value;
+    }
+  }
+  return Math.round(gain);
+}
+
 /// Ensure every point carries a timestamp. When the GPX lacked <time>,
 /// distribute `totalSeconds` proportionally to distance travelled.
 export function withTimes(points: RoutePoint[], totalSeconds: number): RoutePoint[] {

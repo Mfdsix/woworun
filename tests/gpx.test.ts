@@ -4,6 +4,7 @@ import {
   GpxParseError,
   boundsOf,
   cumulativeDistancesM,
+  elevationGainM,
   parseGpx,
   simplifyTrack,
   trackDistanceM,
@@ -128,6 +129,43 @@ test("simplifyTrack on a straight line collapses to the endpoints", () => {
   }
   const simplified = simplifyTrack(points, 900, 3);
   assert.equal(simplified.length, 2);
+});
+
+test("elevationGainM sums rises above the noise threshold", () => {
+  // Clean climb of 100 m in 10 m steps → exactly 100.
+  const climb = Array.from({ length: 11 }, (_, i) => i * 10);
+  assert.equal(elevationGainM(climb), 100);
+
+  // Rolling route: up 30, down 30, up 50 → gain = 80.
+  const rolling = [0, 10, 20, 30, 20, 10, 0, 25, 50];
+  assert.equal(elevationGainM(rolling), 80);
+});
+
+test("elevationGainM ignores sub-threshold noise", () => {
+  // ±0.5 m jitter around 100 m must not accumulate.
+  const noisy: number[] = [];
+  for (let i = 0; i < 100; i++) {
+    noisy.push(100 + (i % 2 === 0 ? 0.5 : -0.5));
+  }
+  assert.equal(elevationGainM(noisy), 0);
+
+  // Noise on top of a real climb still counts the climb once.
+  const climb = [0, 50.9, 49.4, 100];
+  assert.equal(elevationGainM(climb), 100);
+});
+
+test("elevationGainM honours a custom threshold and skips gaps", () => {
+  assert.equal(elevationGainM([0, 5, 10, 20], 8), 20);
+  assert.equal(elevationGainM([0, 5, 10, 20], 21), 0);
+
+  // nulls (missing <ele>) are skipped, not treated as 0.
+  assert.equal(elevationGainM([null, 0, null, 10, 20]), 20);
+});
+
+test("elevationGainM returns null without usable data", () => {
+  assert.equal(elevationGainM([]), null);
+  assert.equal(elevationGainM([42]), null);
+  assert.equal(elevationGainM([null, null]), null);
 });
 
 test("boundsOf wraps the full track", () => {

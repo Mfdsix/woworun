@@ -68,7 +68,7 @@ export async function PUT(
   }
 
   try {
-    const route = await saveRoute(userId, id, parsed.data.points);
+    const route = await saveRoute(userId, id, parsed.data.points, parsed.data.elevationGainM ?? null);
     if (!route) {
       return NextResponse.json({ error: "Activity not found." }, { status: 404 });
     }

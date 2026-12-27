@@ -15,6 +15,8 @@ export const routeBodySchema = z.object({
     )
     .min(2)
     .max(2000),
+  /** Optional: elevation gain computed from the attached GPX, in meters. */
+  elevationGainM: z.number().min(0).max(100000).nullish(),
 });
 
 export type RouteBody = z.infer<typeof routeBodySchema>;
@@ -30,15 +32,43 @@ export async function saveRoute(
   userId: string,
   activityId: string,
   points: RouteBody["points"],
+  elevationGainM?: number | null,
 ): Promise<ActivityRoute | null> {
   const activity = await ownedActivity(userId, activityId);
   if (!activity) return null;
 
-  return prisma.activityRoute.upsert({
+  const route = await prisma.activityRoute.upsert({
     where: { activityId },
     update: { points, pointCount: points.length },
     create: { activityId, points, pointCount: points.length },
   });
+
+  // A freshly attached GPX is the authoritative elevation source — fill the
+  // column when the caller computed a gain for it.
+  if (elevationGainM != null) {
+    await prisma.manualActivity.update({
+      where: { id: activityId },
+      data: { elevationGainM },
+    });
+  }
+
+  return route;
+}
+
+/** Set or clear one activity's elevation gain (used by the GPX backfill). */
+export async function saveElevation(
+  userId: string,
+  activityId: string,
+  elevationGainM: number | null,
+): Promise<boolean> {
+  const activity = await ownedActivity(userId, activityId);
+  if (!activity) return false;
+
+  await prisma.manualActivity.update({
+    where: { id: activityId },
+    data: { elevationGainM },
+  });
+  return true;
 }
 
 export async function loadRoute(
