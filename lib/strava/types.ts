@@ -5,6 +5,8 @@ export type WalkSession = {
   distanceM: number;
   movingTimeS: number;
   elapsedTimeS: number;
+  /** Total elevation gain in meters — null/absent when unknown. */
+  elevationGainM?: number | null;
 };
 
 export type RhythmDay = { date: string; active: boolean };

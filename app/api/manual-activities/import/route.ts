@@ -12,6 +12,7 @@ const walkSchema = z.object({
   distanceM: z.number(),
   movingTimeS: z.number(),
   elapsedTimeS: z.number(),
+  elevationGainM: z.number().nullish(),
 });
 
 const bodySchema = z.object({
