@@ -125,6 +125,11 @@ If an existing volume predates the `manual_activities` table, apply the additive
 docker compose exec -T db psql -U walklog -d walklog < docker/manual-activities.sql
 ```
 
+Prefer not to reset the volume at all: every other `docker/*.sql` file is an
+idempotent, additive patch, and `scripts/deploy.sh` re-applies them
+(except `init.sql`) on each deploy — so a schema change only needs a new patch
+file committed next to the schema change.
+
 ## Local import (no Strava API)
 
 For previewing activity data without OAuth, a database, or cookies:
